@@ -253,7 +253,7 @@
   }
 
   function updateWorkoutProgress() {
-    const cards = $('.exercise-card').filter((card) => isExerciseActive(card.dataset.id));
+    const cards = $$('.exercise-card').filter((card) => isExerciseActive(card.dataset.id));
     const done = cards.filter((card) => card.classList.contains('done')).length;
     const text = $('#workoutProgressText');
     const fill = $('#workoutProgressFill');
@@ -284,14 +284,14 @@
   function focusNextOpenExercise() {
     restoreDoneState();
     applyChoiceUI();
-    const allCards = $('.exercise-card');
+    const allCards = $$('.exercise-card');
     const card = allCards.find((entry) => isExerciseActive(entry.dataset.id) && !entry.classList.contains('done'));
     const index = card ? allCards.indexOf(card) : 0;
     focusExercise(index >= 0 ? index : 0);
   }
 
   function enhanceCards() {
-    $('.exercise-card').forEach((card, index) => {
+    $$('.exercise-card').forEach((card, index) => {
       if (!card.querySelector('.exercise-number')) {
         const badge = document.createElement('span');
         badge.className = 'exercise-number';
