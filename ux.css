@@ -564,3 +564,58 @@ body.ux-v11 {
     min-height: 330px;
   }
 }
+
+
+/* E/O choice UI v15 */
+.ux-v11 .choice-badge {
+  display: inline-flex;
+  width: fit-content;
+  margin: .15rem 0 .35rem;
+  padding: .25rem .52rem;
+  border-radius: 999px;
+  background: var(--app-green-2);
+  color: var(--app-green);
+  font-size: .72rem;
+  font-weight: 850;
+  letter-spacing: .02em;
+}
+
+.ux-v11 .choice-alternative .choice-badge {
+  background: #efe9dd;
+  color: var(--app-muted);
+}
+
+.ux-v11 .choice-switch {
+  width: 100%;
+  min-height: 2.45rem;
+  margin: .15rem 0 .65rem;
+  font-size: .82rem;
+}
+
+.ux-v11 .choice-switch:disabled {
+  opacity: 1;
+  background: var(--app-green-2);
+  color: var(--app-green);
+  cursor: default;
+}
+
+.ux-v11 .choice-inactive {
+  background: rgba(255, 253, 248, .58);
+  border-style: dashed;
+  box-shadow: none;
+}
+
+.ux-v11 .choice-inactive .progression-box,
+.ux-v11 .choice-inactive .sets,
+.ux-v11 .choice-inactive .card-actions {
+  display: none;
+}
+
+.ux-v11 .choice-inactive .exercise-image {
+  filter: grayscale(.55);
+  opacity: .7;
+}
+
+.ux-v11 .choice-inactive .exercise-meta {
+  opacity: .72;
+}
