@@ -44,22 +44,168 @@
   const els = { installButton: $("#installButton"), modeCards: $$(".mode-card"), views: { fitness: $("#fitnessView"), run: $("#runView"), bike: $("#bikeView") }, exerciseCards: $("#exerciseCards"), finishWorkout: $("#finishWorkout"), trainingCount: $("#trainingCount"), strengthGain: $("#strengthGain"), readyToIncrease: $("#readyToIncrease"), globalTimer: $("#globalTimer"), globalTimerButton: $("#globalTimerButton"), runForm: $("#runForm"), bikeForm: $("#bikeForm"), insights: $("#insights"), logList: $("#logList"), exportJson: $("#exportJson"), importJson: $("#importJson"), resetData: $("#resetData"), exerciseTemplate: $("#exerciseTemplate"), motivationModal: $("#motivationModal"), motivationImage: $("#motivationImage"), motivationQuote: $("#motivationQuote"), startTraining: $("#startTraining"), dailyBoostImage: $("#dailyBoostImage"), dailyBoostText: $("#dailyBoostText") };
   init();
   function init() { $("#runDate").value = today(); $("#bikeDate").value = today(); bindEvents(); render(); registerServiceWorker(); }
-  function loadState() { try { const raw = localStorage.getItem(STORE_KEY); if (raw) { const stored = JSON.parse(raw); if (stored && Array.isArray(stored.logs) && stored.progression && typeof stored.progression === 'object' && stored.draft && typeof stored.draft === 'object') { for (const exercise of plan) { if (!Array.isArray(stored.draft[exercise.id])) stored.draft[exercise.id] = exercise.sets.map(set => ({ ...set })); if (!stored.progression[exercise.id]) stored.progression[exercise.id] = { markers: 0, baseVolume: getPlannedVolume(exercise), bestVolume: getPlannedVolume(exercise) }; stored.progression[exercise.id].increases = FlosFitnessUtils.countActualIncreases(stored.logs, exercise.id); } return stored; } } } catch (error) { console.warn("State konnte nicht geladen werden", error); } return { logs: seedLogs, progression: Object.fromEntries(plan.map((exercise) => [exercise.id, { markers: countExclamationMarks(exercise.note), increases: 0, baseVolume: getPlannedVolume(exercise), bestVolume: getPlannedVolume(exercise) }])), draft: Object.fromEntries(plan.map((exercise) => [exercise.id, exercise.sets.map((set) => ({ ...set }))])) }; }
+  function loadState() { try { const raw = localStorage.getItem(STORE_KEY); if (raw) { const stored = JSON.parse(raw); if (stored && Array.isArray(stored.logs) && stored.progression && typeof stored.progression === 'object' && stored.draft && typeof stored.draft === 'object') { for (const exercise of plan) { if (!Array.isArray(stored.draft[exercise.id])) stored.draft[exercise.id] = exercise.sets.map(set => ({ ...set })); if (!stored.progression[exercise.id]) stored.progression[exercise.id] = { markers: 0, baseVolume: getPlannedVolume(exercise), bestVolume: getPlannedVolume(exercise) }; stored.progression[exercise.id].increases = FlosFitnessUtils.countActualIncreases(stored.logs, exercise.id); if (!Number.isFinite(Number(stored.progression[exercise.id].confirmedIncreases))) stored.progression[exercise.id].confirmedIncreases = Number(stored.progression[exercise.id].increases) || 0; if (!Number.isFinite(Number(stored.progression[exercise.id].referenceWeight)) || Number(stored.progression[exercise.id].referenceWeight) <= 0) { const historicWeight = getLatestWorkingWeight(stored.logs, exercise.id); if (historicWeight > 0) stored.progression[exercise.id].referenceWeight = historicWeight; } } return stored; } } } catch (error) { console.warn("State konnte nicht geladen werden", error); } return { logs: seedLogs, progression: Object.fromEntries(plan.map((exercise) => [exercise.id, { markers: countExclamationMarks(exercise.note), increases: 0, baseVolume: getPlannedVolume(exercise), bestVolume: getPlannedVolume(exercise) }])), draft: Object.fromEntries(plan.map((exercise) => [exercise.id, exercise.sets.map((set) => ({ ...set }))])) }; }
   function saveState() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (error) { console.error('Speichern fehlgeschlagen', error); showMessage('Speichern fehlgeschlagen. Bitte Speicherplatz prüfen und Backup exportieren.'); } }
   function bindEvents() { els.modeCards.forEach((card) => card.addEventListener("click", () => switchMode(card.dataset.mode))); els.finishWorkout.addEventListener("click", finishWorkout); els.runForm.addEventListener("submit", saveRun); els.bikeForm.addEventListener("submit", saveBike); els.exportJson.addEventListener("click", exportJson); els.importJson.addEventListener("change", importJson); els.resetData.addEventListener("click", resetData); let deferredInstallPrompt = null; window.addEventListener("beforeinstallprompt", (event) => { event.preventDefault(); deferredInstallPrompt = event; els.installButton.hidden = false; }); els.installButton.addEventListener("click", async () => { if (!deferredInstallPrompt) return; deferredInstallPrompt.prompt(); await deferredInstallPrompt.userChoice; deferredInstallPrompt = null; els.installButton.hidden = true; }); }
   function switchMode(mode) { els.modeCards.forEach((card) => card.classList.toggle("active", card.dataset.mode === mode)); Object.entries(els.views).forEach(([key, view]) => view.classList.toggle("active-view", key === mode)); }
   function render() { renderExercises(); renderDashboard(); renderInsights(); renderLogs(); }
-  function renderExercises() { els.exerciseCards.textContent = ""; plan.forEach((exercise) => { const card = els.exerciseTemplate.content.firstElementChild.cloneNode(true); const progression = getProgression(exercise.id); card.dataset.id = exercise.id; card.querySelector(".exercise-image").textContent = exercise.icon; card.querySelector("h3").textContent = exercise.name; card.querySelector(".exercise-meta").textContent = `${exercise.fullName} · Ziel/Referenz: ${exercise.target}`; const ready = progression.markers >= 3; card.querySelector(".progression-box").innerHTML = `<strong>${ready ? "Bereit für Gewicht hoch" : "Progression sammeln"}</strong><span>${progression.markers}/3 Hoch-Marker · ${progression.increases} echte Steigerungen bisher</span><span class="progression-pill ${ready ? "ready" : ""}">${ready ? "Jetzt erhöhen" : "Noch beobachten"}</span>${exercise.coaching ? `<span>${escapeHtml(exercise.coaching)}</span>` : ""}`; const sets = card.querySelector(".sets"); const draftSets = state.draft[exercise.id] || exercise.sets; draftSets.forEach((set, index) => { const row = document.createElement("label"); row.className = "set-row"; row.innerHTML = `<span>Satz ${index + 1}</span><input type="number" step="0.5" inputmode="decimal" value="${set.kg || 0}" aria-label="Gewicht Satz ${index + 1}"><b class="unit-label">kg</b><input type="number" step="1" inputmode="numeric" value="${set.reps || 0}" aria-label="Wiederholungen Satz ${index + 1}"><b class="unit-label">Wdh.</b>`; const [kgInput, repsInput] = row.querySelectorAll("input"); kgInput.addEventListener("input", () => updateDraft(exercise.id, index, "kg", kgInput.value)); repsInput.addEventListener("input", () => updateDraft(exercise.id, index, "reps", repsInput.value)); sets.append(row); }); card.querySelector(".hoch-button").addEventListener("click", () => markHoch(exercise.id)); card.querySelector(".done-button").addEventListener("click", () => logExercise(exercise.id)); els.exerciseCards.append(card); }); }
+  function renderExercises() { els.exerciseCards.textContent = ""; plan.forEach((exercise) => { const card = els.exerciseTemplate.content.firstElementChild.cloneNode(true); const progression = getProgression(exercise.id); card.dataset.id = exercise.id; card.querySelector(".exercise-image").textContent = exercise.icon; card.querySelector("h3").textContent = exercise.name; card.querySelector(".exercise-meta").textContent = `${exercise.fullName} · Ziel/Referenz: ${exercise.target}`; const ready = progression.markers >= 3; const refWeight = Number(progression.referenceWeight) || getLatestWorkingWeight(state.logs, exercise.id); card.querySelector(".progression-box").innerHTML = `<strong>${ready ? "Bereit für Gewicht hoch" : "Progression sammeln"}</strong><span>${progression.markers}/3 Hoch-Marker · ${Number(progression.confirmedIncreases) || 0} bestätigte Steigerungen</span>${refWeight > 0 ? `<span>Arbeitsgewicht: ${formatKg(refWeight)} kg</span>` : ""}<span class="progression-pill ${ready ? "ready" : ""}">${ready ? "Jetzt erhöhen" : "Noch beobachten"}</span><button type="button" class="increase-button soft-button">Gewicht erhöht</button>${exercise.coaching ? `<span>${escapeHtml(exercise.coaching)}</span>` : ""}`; const sets = card.querySelector(".sets"); const draftSets = state.draft[exercise.id] || exercise.sets; draftSets.forEach((set, index) => { const row = document.createElement("label"); row.className = "set-row"; row.innerHTML = `<span>Satz ${index + 1}</span><input type="number" step="0.5" inputmode="decimal" value="${set.kg || 0}" aria-label="Gewicht Satz ${index + 1}"><b class="unit-label">kg</b><input type="number" step="1" inputmode="numeric" value="${set.reps || 0}" aria-label="Wiederholungen Satz ${index + 1}"><b class="unit-label">Wdh.</b>`; const [kgInput, repsInput] = row.querySelectorAll("input"); kgInput.addEventListener("input", () => updateDraft(exercise.id, index, "kg", kgInput.value)); repsInput.addEventListener("input", () => updateDraft(exercise.id, index, "reps", repsInput.value)); sets.append(row); }); card.querySelector(".hoch-button").addEventListener("click", () => markHoch(exercise.id)); card.querySelector(".increase-button")?.addEventListener("click", () => manualIncrease(exercise.id)); card.querySelector(".done-button").addEventListener("click", () => logExercise(exercise.id)); els.exerciseCards.append(card); }); }
   function updateDraft(id, index, key, value) { if (!state.draft[id]) state.draft[id] = []; if (!state.draft[id][index]) state.draft[id][index] = { kg: 0, reps: 0 }; state.draft[id][index][key] = Number(value) || 0; saveState(); }
   function markHoch(id) { const progression = getProgression(id); progression.markers = Math.min(3, (progression.markers || 0) + 1); showMessage(progression.markers >= 3 ? "Bereit für eine Gewichtssteigerung. Erhöhe das Gewicht beim nächsten Training." : `Hoch-Marker gespeichert: ${progression.markers}/3.`); saveState(); render(); }
-  function logExercise(id) { const exercise = plan.find((entry) => entry.id === id); const sets = (state.draft[id] || exercise.sets).map((set) => ({ kg: Number(set.kg) || 0, reps: Number(set.reps) || 0 })); const volume = sets.reduce((sum, set) => sum + set.kg * set.reps, 0); const progression = getProgression(id); progression.bestVolume = Math.max(progression.bestVolume || 0, volume); const existing = state.logs.find(log => log.type === "fitness" && log.date === today() && log.exerciseId === id); if (existing) { Object.assign(existing, { title: exercise.name, sets, volume, markersAtLog: progression.markers }); } else { state.logs.unshift({ id: cryptoId(), type: "fitness", date: today(), exerciseId: id, title: exercise.name, sets, volume, markersAtLog: progression.markers }); } progression.increases = FlosFitnessUtils.countActualIncreases(state.logs, id); saveState(); const card = document.querySelector(`[data-id="${id}"]`); if (card) card.classList.add("done"); renderDashboard(); renderInsights(); renderLogs(); }
+  function logExercise(id) {
+    const exercise = plan.find((entry) => entry.id === id);
+    const sets = (state.draft[id] || exercise.sets).map((set) => ({ kg: Number(set.kg) || 0, reps: Number(set.reps) || 0 }));
+    const volume = sets.reduce((sum, set) => sum + set.kg * set.reps, 0);
+    const progression = getProgression(id);
+    const currentWeight = getWorkingWeight(sets);
+    const previousWeight = getPreviousWorkingWeight(id);
+    const baseline = Number(progression.referenceWeight) || previousWeight;
+
+    progression.bestVolume = Math.max(progression.bestVolume || 0, volume);
+    if (!Number(progression.referenceWeight) && previousWeight > 0) progression.referenceWeight = previousWeight;
+
+    const existing = state.logs.find(log => log.type === "fitness" && log.date === today() && log.exerciseId === id);
+    if (existing) {
+      Object.assign(existing, { title: exercise.name, sets, volume, markersAtLog: progression.markers });
+    } else {
+      state.logs.unshift({ id: cryptoId(), type: "fitness", date: today(), exerciseId: id, title: exercise.name, sets, volume, markersAtLog: progression.markers });
+    }
+
+    progression.increases = FlosFitnessUtils.countActualIncreases(state.logs, id);
+    saveState();
+
+    const card = document.querySelector(`[data-id="${id}"]`);
+    if (card) card.classList.add("done");
+    renderDashboard();
+    renderInsights();
+    renderLogs();
+
+    if (currentWeight > 0 && baseline > 0 && currentWeight > baseline + 0.001 && !wasIncreaseConfirmedToday(id, currentWeight)) {
+      requestAnimationFrame(() => showIncreaseDialog(id, baseline, currentWeight, false));
+    }
+  }
   function finishWorkout() { const loggedToday = state.logs.filter((log) => log.type === "fitness" && log.date === today()).length; showMessage(loggedToday ? `${loggedToday} Fitness-Logs für heute gespeichert.` : "Noch keine Übung geloggt. Tippe pro Übung auf ‚Übung loggen‘."); }
   function saveRun(event) { event.preventDefault(); const parsed = FlosFitnessUtils.parseRun({ distance: $("#runDistance").value, minutes: $("#runMinutes").value, pulse: $("#runPulse").value }); if (parsed.error) { showMessage(parsed.error); return; } state.logs.unshift({ id: cryptoId(), type: "run", date: $("#runDate").value || today(), title: $("#runType").value.trim() || "Laufen", ...parsed, note: $("#runNote").value.trim() }); saveState(); event.target.reset(); $("#runDate").value = today(); $("#runType").value = "Zone 2"; render(); }
   function saveBike(event) { event.preventDefault(); const parsed = FlosFitnessUtils.parseBike({ distance: $("#bikeDistance").value, minutes: $("#bikeMinutes").value, speed: $("#bikeSpeed").value }); if (parsed.error) { showMessage(parsed.error); return; } state.logs.unshift({ id: cryptoId(), type: "bike", date: $("#bikeDate").value || today(), title: $("#bikeType").value.trim() || "Fahrrad", ...parsed, note: $("#bikeNote").value.trim() }); saveState(); event.target.reset(); $("#bikeDate").value = today(); $("#bikeType").value = "Gym-Bike"; render(); }
   function renderDashboard() { els.trainingCount.textContent = state.logs.length; const gains = plan.map((exercise) => getStrengthGain(exercise.id)).filter((value) => Number.isFinite(value)); const avgGain = gains.length ? gains.reduce((a, b) => a + b, 0) / gains.length : 0; els.strengthGain.textContent = `${Math.round(avgGain)}%`; els.readyToIncrease.textContent = plan.filter((exercise) => getProgression(exercise.id).markers >= 3).length; }
   function renderInsights() { const runLogs = state.logs.filter((log) => log.type === "run" && log.distance); const bikeLogs = state.logs.filter((log) => log.type === "bike" && log.speed); const validPaces = runLogs.map(log => Number(log.pace) || (Number(log.distance) > 0 && Number(log.minutes) > 0 ? Number(log.minutes) / Number(log.distance) : 0)).filter(value => Number.isFinite(value) && value > 0); const bestRun = validPaces.length ? Math.min(...validPaces) : null; const bestBike = bikeLogs.length ? Math.max(...bikeLogs.map((log) => log.speed || 0)) : null; const ready = plan.filter((exercise) => getProgression(exercise.id).markers >= 3).map((exercise) => exercise.name); els.insights.innerHTML = `<article class="insight"><strong>Progression</strong><span>${ready.length ? `${ready.join(", ")} sollte erhöht werden.` : "Noch keine Übung hat 3 Hoch-Marker."}</span></article><article class="insight"><strong>Laufen</strong><span>${bestRun ? `Beste Pace: ${formatPace(bestRun)} min/km.` : "Noch keine Laufdaten mit Pace."}</span></article><article class="insight"><strong>Fahrrad</strong><span>${bestBike ? `Bester Speed: ${bestBike.toFixed(1).replace(".", ",")} km/h.` : "Noch keine Bike-Daten mit Speed."}</span></article>`; }
   function renderLogs() { els.logList.textContent = ""; state.logs.slice(0, 30).forEach((log) => { const item = document.createElement("article"); item.className = "log-item"; let details = ""; if (log.type === "fitness") details = `${log.sets.map((set) => `${set.kg} kg x ${set.reps} Wdh.`).join(" · ")} · Volumen ${Math.round(log.volume)} kg · Kraftzuwachs ${Math.round(getStrengthGain(log.exerciseId))}%`; if (log.type === "run") details = `${log.distance || "?"} km · ${log.minutes || "?"} min · ${log.pace ? formatPace(log.pace) + " min/km" : "Pace offen"}${log.pulse ? ` · Puls Ø ${log.pulse}` : ""}`; if (log.type === "bike") details = `${log.distance || "?"} km · ${log.minutes || "?"} min · ${log.speed ? log.speed.toFixed(1).replace(".", ",") + " km/h" : "Speed offen"}`; item.innerHTML = `<header><h3>${escapeHtml(log.title)}</h3><small>${formatDate(log.date)} · ${labelForType(log.type)}</small></header><p>${escapeHtml(details)}${log.note ? ` · ${escapeHtml(log.note)}` : ""}</p>`; els.logList.append(item); }); }
-  function getProgression(id) { if (!state.progression[id]) state.progression[id] = { markers: 0, increases: 0, baseVolume: 0, bestVolume: 0 }; return state.progression[id]; }
+  function getWorkingWeight(sets) {
+    if (!Array.isArray(sets)) return 0;
+    const valid = sets
+      .map((set) => ({ kg: Number(set?.kg) || 0, reps: Number(set?.reps) || 0 }))
+      .filter((set) => set.kg > 0 && set.reps > 0);
+    if (!valid.length) return 0;
+    const workingSets = valid.filter((set) => set.reps >= 5);
+    return Math.max(...(workingSets.length ? workingSets : valid).map((set) => set.kg));
+  }
+
+  function getLatestWorkingWeight(logs, exerciseId) {
+    if (!Array.isArray(logs)) return 0;
+    const relevant = logs
+      .filter((log) => log?.type === "fitness" && log.exerciseId === exerciseId && Array.isArray(log.sets))
+      .slice()
+      .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+    return relevant.length ? getWorkingWeight(relevant[0].sets) : 0;
+  }
+
+  function getPreviousWorkingWeight(id) {
+    const previousLogs = state.logs
+      .filter((log) => log?.type === "fitness" && log.exerciseId === id && log.date !== today() && Array.isArray(log.sets))
+      .slice()
+      .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+    return previousLogs.length ? getWorkingWeight(previousLogs[0].sets) : 0;
+  }
+
+  function wasIncreaseConfirmedToday(id, weight) {
+    const last = getProgression(id).lastIncrease;
+    return Boolean(last && last.date === today() && Number(last.to) === Number(weight));
+  }
+
+  function confirmIncrease(id, fromWeight, toWeight, source = "auto") {
+    const exercise = plan.find((entry) => entry.id === id);
+    const progression = getProgression(id);
+    const nextWeight = Number(toWeight);
+    const previous = Number(fromWeight) || Number(progression.referenceWeight) || getPreviousWorkingWeight(id);
+
+    if (!Number.isFinite(nextWeight) || nextWeight <= 0) {
+      showMessage("Bitte ein gültiges neues Arbeitsgewicht eingeben.");
+      return false;
+    }
+    if (previous > 0 && nextWeight <= previous) {
+      showMessage(`Das neue Arbeitsgewicht muss über ${formatKg(previous)} kg liegen.`);
+      return false;
+    }
+
+    if (!wasIncreaseConfirmedToday(id, nextWeight)) {
+      progression.confirmedIncreases = Math.max(0, Number(progression.confirmedIncreases) || 0) + 1;
+    }
+    progression.referenceWeight = nextWeight;
+    progression.markers = 0;
+    progression.lastIncrease = { date: today(), from: previous || null, to: nextWeight, source };
+
+    const log = state.logs.find((entry) => entry.type === "fitness" && entry.date === today() && entry.exerciseId === id);
+    if (log) log.confirmedIncrease = { from: previous || null, to: nextWeight, source };
+
+    saveState();
+    render();
+    showMessage(`${exercise?.name || "Übung"}: ${formatKg(nextWeight)} kg als neues Arbeitsgewicht übernommen. Hoch-Marker wieder 0/3.`);
+    return true;
+  }
+
+  function manualIncrease(id) {
+    const exercise = plan.find((entry) => entry.id === id);
+    const progression = getProgression(id);
+    const current = getWorkingWeight(state.draft[id] || exercise?.sets || []);
+    const baseline = Number(progression.referenceWeight) || getPreviousWorkingWeight(id) || current;
+    showIncreaseDialog(id, baseline, current > baseline ? current : baseline, true);
+  }
+
+  function showIncreaseDialog(id, fromWeight, suggestedWeight, manual) {
+    const exercise = plan.find((entry) => entry.id === id);
+    document.querySelector("#increaseDialog")?.remove();
+
+    const overlay = document.createElement("div");
+    overlay.id = "increaseDialog";
+    overlay.className = "increase-dialog-overlay";
+    overlay.innerHTML = `
+      <section class="increase-dialog" role="dialog" aria-modal="true" aria-labelledby="increaseDialogTitle">
+        <p class="eyebrow">${manual ? "Manuell" : "Steigerung erkannt"}</p>
+        <h2 id="increaseDialogTitle">${escapeHtml(exercise?.name || "Übung")}</h2>
+        <p class="increase-dialog-copy">${manual ? "Trag dein neues Arbeitsgewicht ein." : `${formatKg(fromWeight)} → ${formatKg(suggestedWeight)} kg erkannt. Als neue Referenz übernehmen?`}</p>
+        <label>Neues Arbeitsgewicht
+          <div class="increase-weight-input"><input id="increaseWeightInput" type="number" min="0" step="0.5" inputmode="decimal" value="${formatInputKg(suggestedWeight)}"><span>kg</span></div>
+        </label>
+        <div class="increase-dialog-actions">
+          <button type="button" class="soft-button" id="increaseCancel">${manual ? "Abbrechen" : "Nur loggen"}</button>
+          <button type="button" class="primary-button" id="increaseConfirm">Übernehmen</button>
+        </div>
+      </section>`;
+
+    document.body.append(overlay);
+    const input = overlay.querySelector("#increaseWeightInput");
+    const close = () => overlay.remove();
+    overlay.querySelector("#increaseCancel")?.addEventListener("click", close);
+    overlay.addEventListener("click", (event) => { if (event.target === overlay) close(); });
+    overlay.querySelector("#increaseConfirm")?.addEventListener("click", () => {
+      const value = Number(input?.value);
+      if (confirmIncrease(id, fromWeight, value, manual ? "manual" : "auto")) close();
+    });
+    input?.focus();
+    input?.select();
+  }
+
+  function formatKg(value) {
+    const number = Number(value);
+    return Number.isInteger(number) ? String(number) : number.toFixed(1).replace(".", ",");
+  }
+
+  function formatInputKg(value) {
+    const number = Number(value);
+    return Number.isFinite(number) ? String(number) : "";
+  }
+
+  function getProgression(id) { if (!state.progression[id]) state.progression[id] = { markers: 0, increases: 0, confirmedIncreases: 0, baseVolume: 0, bestVolume: 0 }; return state.progression[id]; }
   function getStrengthGain(id) { const p = getProgression(id); return p.baseVolume ? ((p.bestVolume - p.baseVolume) / p.baseVolume) * 100 : 0; }
   function getPlannedVolume(exercise) { return exercise.sets.reduce((sum, set) => sum + (set.kg || 0) * (set.reps || 0), 0); }
   function countExclamationMarks(value = "") { return (value.match(/!/g) || []).length; }
@@ -70,7 +216,7 @@
   function escapeHtml(value = "") { return String(value).replace(/[&<>"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[char])); }
   function showMessage(message) { window.alert(message); }
   function exportJson() { const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `flos-fitness-${today()}.json`; link.click(); URL.revokeObjectURL(url); }
-  async function importJson(event) { const file = event.target.files?.[0]; if (!file) return; try { const imported = JSON.parse(await file.text()); if (!imported || !Array.isArray(imported.logs) || !imported.progression || typeof imported.progression !== 'object' || Array.isArray(imported.progression) || !imported.draft || typeof imported.draft !== 'object' || Array.isArray(imported.draft)) throw new Error("Ungültiges Backup."); if (imported.logs.length > 100000) throw new Error("Backup zu groß."); if (imported.logs.some(log => !log || typeof log !== 'object' || !['fitness', 'run', 'bike'].includes(log.type) || !/^\d{4}-\d{2}-\d{2}$/.test(log.date || '') || typeof log.title !== 'string' || (log.type === 'fitness' && (!Array.isArray(log.sets) || log.sets.length > 100)))) throw new Error("Ungültige Log-Einträge im Backup."); Object.assign(state, { logs: imported.logs, progression: imported.progression, draft: imported.draft }); plan.forEach(exercise => { getProgression(exercise.id).increases = FlosFitnessUtils.countActualIncreases(state.logs, exercise.id); }); saveState(); render(); } catch (error) { alert(`Import fehlgeschlagen: ${error.message}`); } finally { event.target.value = ""; } }
+  async function importJson(event) { const file = event.target.files?.[0]; if (!file) return; try { const imported = JSON.parse(await file.text()); if (!imported || !Array.isArray(imported.logs) || !imported.progression || typeof imported.progression !== 'object' || Array.isArray(imported.progression) || !imported.draft || typeof imported.draft !== 'object' || Array.isArray(imported.draft)) throw new Error("Ungültiges Backup."); if (imported.logs.length > 100000) throw new Error("Backup zu groß."); if (imported.logs.some(log => !log || typeof log !== 'object' || !['fitness', 'run', 'bike'].includes(log.type) || !/^\d{4}-\d{2}-\d{2}$/.test(log.date || '') || typeof log.title !== 'string' || (log.type === 'fitness' && (!Array.isArray(log.sets) || log.sets.length > 100)))) throw new Error("Ungültige Log-Einträge im Backup."); Object.assign(state, { logs: imported.logs, progression: imported.progression, draft: imported.draft }); plan.forEach(exercise => { const progression = getProgression(exercise.id); progression.increases = FlosFitnessUtils.countActualIncreases(state.logs, exercise.id); if (!Number.isFinite(Number(progression.confirmedIncreases))) progression.confirmedIncreases = Number(progression.increases) || 0; if (!Number(progression.referenceWeight)) { const latestWeight = getLatestWorkingWeight(state.logs, exercise.id); if (latestWeight > 0) progression.referenceWeight = latestWeight; } }); saveState(); render(); } catch (error) { alert(`Import fehlgeschlagen: ${error.message}`); } finally { event.target.value = ""; } }
   function resetData() { if (!confirm("Alle lokalen Daten zurücksetzen?")) return; localStorage.removeItem(STORE_KEY); location.reload(); }
   function registerServiceWorker() { if ("serviceWorker" in navigator) { navigator.serviceWorker.register("service-worker.js?v=13").catch((error) => console.warn("Service Worker konnte nicht registriert werden.", error)); } }
 })();
