@@ -619,3 +619,85 @@ body.ux-v11 {
 .ux-v11 .choice-inactive .exercise-meta {
   opacity: .72;
 }
+
+
+/* Increase dialog v16 */
+.ux-v11 .increase-button {
+  margin-left: auto;
+  min-height: 2.2rem;
+  padding: .38rem .68rem;
+  font-size: .78rem;
+}
+
+.increase-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 180;
+  display: grid;
+  place-items: end center;
+  padding: 1rem;
+  background: rgba(23, 19, 15, .38);
+  backdrop-filter: blur(10px);
+}
+
+.increase-dialog {
+  width: min(460px, 100%);
+  padding: 1.1rem;
+  border-radius: 30px;
+  background: #fffdf8;
+  color: #17130f;
+  box-shadow: 0 30px 90px rgba(23, 19, 15, .32);
+}
+
+.increase-dialog h2 {
+  margin-bottom: .45rem;
+}
+
+.increase-dialog-copy {
+  margin-bottom: 1rem;
+  color: #756f66;
+  line-height: 1.45;
+}
+
+.increase-dialog label {
+  display: grid;
+  gap: .45rem;
+  font-weight: 800;
+}
+
+.increase-weight-input {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: .5rem;
+  padding-right: .9rem;
+  border: 1px solid rgba(23, 19, 15, .09);
+  border-radius: 18px;
+  background: #faf7ef;
+}
+
+.increase-weight-input input {
+  min-height: 3.2rem;
+  border: 0 !important;
+  background: transparent !important;
+  font-size: 1.35rem;
+  font-weight: 850;
+}
+
+.increase-weight-input span {
+  color: #756f66;
+  font-weight: 850;
+}
+
+.increase-dialog-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .55rem;
+  margin-top: 1rem;
+}
+
+@media (min-width: 700px) {
+  .increase-dialog-overlay {
+    place-items: center;
+  }
+}
