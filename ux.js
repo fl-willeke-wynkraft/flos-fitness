@@ -3,6 +3,11 @@
   const TIMER_KEY = 'flos-fitness-rest-timer-v13';
   const DONE_KEY = 'flos-fitness-rest-timer-done-v13';
   const TIMER_SECONDS = 90;
+  const CHOICE_KEY = 'flos-fitness-eo-choice-v1';
+  const ALTERNATIVE_GROUPS = [
+    { key: 'shoulders', primary: 'shoulder', alternative: 'side' },
+    { key: 'biceps', primary: 'biceps', alternative: 'cablecurl' }
+  ];
 
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => Array.from(document.querySelectorAll(selector));
@@ -38,6 +43,90 @@
         .filter((log) => log?.type === 'fitness' && validDates.has(log.date) && log.exerciseId)
         .map((log) => log.exerciseId)
     );
+  }
+
+  function readChoices() {
+    try {
+      const raw = localStorage.getItem(CHOICE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function writeChoice(groupKey, exerciseId) {
+    const choices = readChoices();
+    choices[localToday()] = { ...(choices[localToday()] || {}), [groupKey]: exerciseId };
+    localStorage.setItem(CHOICE_KEY, JSON.stringify(choices));
+  }
+
+  function getActiveChoice(group) {
+    const doneIds = getDoneExerciseIds();
+    if (doneIds.has(group.alternative)) return group.alternative;
+    if (doneIds.has(group.primary)) return group.primary;
+    const choices = readChoices();
+    return choices?.[localToday()]?.[group.key] || group.primary;
+  }
+
+  function isExerciseActive(id) {
+    const group = ALTERNATIVE_GROUPS.find((entry) => entry.primary === id || entry.alternative === id);
+    if (!group) return true;
+    return getActiveChoice(group) === id;
+  }
+
+  function applyChoiceUI() {
+    const doneIds = getDoneExerciseIds();
+
+    ALTERNATIVE_GROUPS.forEach((group) => {
+      const activeId = getActiveChoice(group);
+      [group.primary, group.alternative].forEach((id) => {
+        const card = document.querySelector(`.exercise-card[data-id="${id}"]`);
+        if (!card) return;
+
+        const isPrimary = id === group.primary;
+        const isActive = id === activeId;
+        card.classList.toggle('choice-primary', isPrimary);
+        card.classList.toggle('choice-alternative', !isPrimary);
+        card.classList.toggle('choice-inactive', !isActive);
+        card.dataset.choiceGroup = group.key;
+
+        const title = card.querySelector('h3');
+        if (title) {
+          if (id === 'shoulder') title.textContent = 'Schulterdrücken';
+          if (id === 'side') title.textContent = 'Seitheben';
+          if (id === 'biceps') title.textContent = 'Bizeps + Stange';
+          if (id === 'cablecurl') title.textContent = 'Kabelzug-Bizeps';
+        }
+
+        let badge = card.querySelector('.choice-badge');
+        if (!badge) {
+          badge = document.createElement('span');
+          badge.className = 'choice-badge';
+          card.querySelector('.exercise-meta')?.before(badge);
+        }
+        badge.textContent = isPrimary ? 'Entweder · Standard' : 'Oder · Alternative';
+
+        let switcher = card.querySelector('.choice-switch');
+        if (!switcher) {
+          switcher = document.createElement('button');
+          switcher.type = 'button';
+          switcher.className = 'choice-switch soft-button';
+          card.querySelector('.exercise-head')?.after(switcher);
+        }
+
+        if (isActive) {
+          switcher.textContent = isPrimary ? 'Standard für heute' : 'Alternative aktiv';
+          switcher.disabled = true;
+        } else {
+          switcher.disabled = false;
+          switcher.textContent = isPrimary ? 'Zurück zu Entweder' : 'Heute stattdessen';
+        }
+
+        if (doneIds.has(id)) card.classList.add('done');
+      });
+    });
+
+    updateWorkoutProgress();
   }
 
   function getTimerEnd() {
@@ -161,7 +250,7 @@
   }
 
   function updateWorkoutProgress() {
-    const cards = $$('.exercise-card');
+    const cards = $('.exercise-card').filter((card) => isExerciseActive(card.dataset.id));
     const done = cards.filter((card) => card.classList.contains('done')).length;
     const text = $('#workoutProgressText');
     const fill = $('#workoutProgressFill');
@@ -191,13 +280,15 @@
 
   function focusNextOpenExercise() {
     restoreDoneState();
-    const cards = $$('.exercise-card');
-    const index = cards.findIndex((card) => !card.classList.contains('done'));
+    applyChoiceUI();
+    const allCards = $('.exercise-card');
+    const card = allCards.find((entry) => isExerciseActive(entry.dataset.id) && !entry.classList.contains('done'));
+    const index = card ? allCards.indexOf(card) : 0;
     focusExercise(index >= 0 ? index : 0);
   }
 
   function enhanceCards() {
-    $$('.exercise-card').forEach((card, index) => {
+    $('.exercise-card').forEach((card, index) => {
       if (!card.querySelector('.exercise-number')) {
         const badge = document.createElement('span');
         badge.className = 'exercise-number';
@@ -205,6 +296,7 @@
         card.querySelector('.exercise-head')?.prepend(badge);
       }
     });
+    applyChoiceUI();
   }
 
   function interceptTimerClicks() {
@@ -297,6 +389,7 @@
       requestAnimationFrame(() => {
         enhanceCards();
         restoreDoneState();
+        applyChoiceUI();
         addInputGuards();
       });
     });
@@ -319,6 +412,7 @@
     buildWorkoutFocus();
     enhanceCards();
     restoreDoneState();
+    applyChoiceUI();
     polishCopy();
     addInputGuards();
     syncModeAccessibility();
@@ -332,7 +426,25 @@
 
     document.addEventListener('click', (event) => {
       if (event.target.closest('.mode-card')) setTimeout(syncModeAccessibility, 0);
-      if (event.target.closest('.done-button')) setTimeout(restoreDoneState, 30);
+
+      const switcher = event.target.closest('.choice-switch');
+      if (switcher) {
+        const card = switcher.closest('.exercise-card');
+        const group = ALTERNATIVE_GROUPS.find((entry) => entry.key === card?.dataset.choiceGroup);
+        if (group && card) {
+          writeChoice(group.key, card.dataset.id);
+          applyChoiceUI();
+          toast(card.dataset.id === group.alternative ? 'Alternative für heute gewählt.' : 'Entweder ist wieder aktiv.');
+        }
+      }
+
+      const doneButton = event.target.closest('.done-button');
+      if (doneButton) {
+        const card = doneButton.closest('.exercise-card');
+        const group = ALTERNATIVE_GROUPS.find((entry) => entry.primary === card?.dataset.id || entry.alternative === card?.dataset.id);
+        if (group && card) writeChoice(group.key, card.dataset.id);
+        setTimeout(() => { restoreDoneState(); applyChoiceUI(); }, 30);
+      }
     });
     window.addEventListener('focus', () => { tickTimer(); restoreDoneState(); scheduleTimerDock(); });
     document.addEventListener('visibilitychange', () => { tickTimer(); scheduleTimerDock(); });
@@ -341,6 +453,7 @@
       buildWorkoutFocus();
       enhanceCards();
       restoreDoneState();
+      applyChoiceUI();
       polishCopy();
       addInputGuards();
       syncModeAccessibility();
