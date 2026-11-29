@@ -6,6 +6,7 @@
   const CHOICE_KEY = 'flos-fitness-eo-choice-v1';
   const ALTERNATIVE_GROUPS = [
     { key: 'shoulders', primary: 'shoulder', alternative: 'side' },
+    { key: 'back', primary: 'row', alternative: 'reverse' },
     { key: 'biceps', primary: 'biceps', alternative: 'cablecurl' }
   ];
 
@@ -94,6 +95,8 @@
         if (title) {
           if (id === 'shoulder') title.textContent = 'Schulterdrücken';
           if (id === 'side') title.textContent = 'Seitheben';
+          if (id === 'row') title.textContent = 'Rudern';
+          if (id === 'reverse') title.textContent = 'Reverse Butterfly';
           if (id === 'biceps') title.textContent = 'Bizeps + Stange';
           if (id === 'cablecurl') title.textContent = 'Kabelzug-Bizeps';
         }
