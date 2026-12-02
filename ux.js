@@ -12,6 +12,7 @@
 
   let tickHandle = null;
   let dockScheduled = false;
+  const openExercise = {upper:undefined,legs:undefined};
 
   function localToday() {
     const date = new Date();
@@ -132,7 +133,7 @@
         card.classList.toggle('choice-inactive', !isActive);
         card.dataset.choiceGroup = group.key;
 
-        const title = card.querySelector('h3');
+        const title = card.querySelector('.exercise-name');
         if (title) {
           if (id === 'shoulder') title.textContent = 'Schulterdrücken';
           if (id === 'side') title.textContent = 'Seitheben';
@@ -148,7 +149,7 @@
           badge.className = 'choice-badge';
           card.querySelector('.exercise-meta')?.before(badge);
         }
-        badge.textContent = isPrimary ? 'Entweder · Standard' : 'Oder · Alternative';
+        badge.textContent = isPrimary ? 'Standard' : 'Alternative';
 
         let switcher = card.querySelector('.choice-switch');
         if (!switcher) {
@@ -173,6 +174,45 @@
 
     renumberVisibleCards();
     updateWorkoutProgress();
+    applyAccordion();
+  }
+
+  function applyAccordion() {
+    const workout=getWorkoutType(), active=getVisibleCards();
+    if(openExercise[workout]===undefined || (openExercise[workout]!==null && !active.some(card=>card.dataset.id===openExercise[workout]))) {
+      openExercise[workout]=(active.find(card=>!card.classList.contains('done'))||active[0])?.dataset.id||null;
+    }
+    const state=readState();
+    const checks=state?.setChecks?.date===localToday()?state.setChecks.items||{}:{};
+    $$('.exercise-card').forEach(card=>{
+      const enabled=!card.classList.contains('choice-inactive') && card.dataset.workout===workout;
+      const expanded=enabled&&card.dataset.id===openExercise[workout];
+      card.classList.toggle('is-collapsed',!expanded);
+      const button=card.querySelector('.exercise-toggle');
+      if(button){button.disabled=!enabled;button.setAttribute('aria-expanded',String(expanded));}
+      const count=Number(card.dataset.setCount)||0;
+      const checked=Math.min(count,(Array.isArray(checks[card.dataset.id])?checks[card.dataset.id]:[]).filter(Boolean).length);
+      const status=card.querySelector('.exercise-status');
+      if(status) status.textContent=card.classList.contains('done')?'✓':card.classList.contains('choice-inactive')?'':checked>0?checked+'/'+count:count+' Sätze';
+      const next=card.querySelector('.next-exercise-button');
+      if(next)next.hidden=!card.classList.contains('done');
+    });
+    scheduleTimerDock();
+  }
+  function toggleExercise(card) {
+    if(!card||card.classList.contains('choice-inactive'))return;
+    const workout=getWorkoutType(), wasOpen=openExercise[workout]===card.dataset.id;
+    openExercise[workout]=wasOpen?null:card.dataset.id;
+    applyAccordion();
+    if(!wasOpen)requestAnimationFrame(()=>card.scrollIntoView({block:'start',behavior:reducedMotion()?'auto':'smooth'}));
+  }
+  function reducedMotion(){return window.matchMedia('(prefers-reduced-motion: reduce)').matches;}
+  function updateCardioPreview() {
+    const distance=Number($('#runDistance')?.value),minutes=Number($('#runMinutes')?.value);
+    $('#runPreview').textContent=distance>0&&minutes>0?FlosFitnessUtils.formatPace(minutes/distance):'–';
+    const km=Number($('#bikeDistance')?.value),duration=Number($('#bikeMinutes')?.value),speed=Number($('#bikeSpeed')?.value);
+    const value=km>0&&duration>0?km/duration*60:speed>0?speed:0;
+    $('#bikePreview').textContent=value>0?value.toFixed(1).replace('.',','):'–';
   }
 
   function getTimerEnd() {
@@ -194,47 +234,44 @@
   function updateTimerText(seconds) {
     const display = $('#globalTimer');
     if (!display) return;
-    display.textContent = String(Math.max(0, Math.ceil(seconds)));
+    const value=Math.max(0,Math.ceil(seconds));
+    display.textContent=Math.floor(value/60)+':'+String(value%60).padStart(2,'0');
+    const fill=$('#timerProgress');
+    if(fill)fill.style.width=Math.max(0,Math.min(100,100*value/TIMER_SECONDS))+'%';
   }
 
-  function updateTimerButton(running) {
-    const button = $('#globalTimerButton');
-    if (!button) return;
-    button.textContent = running ? 'Neu starten' : '90s starten';
+  function updateTimerButton(running,finished=false) {
+    const button=$('#globalTimerButton');
+    if(button)button.textContent=running?'Neu':'Start';
+    $('#cancelRest').hidden=!running;
+    $('#timerLabel').textContent=finished?'Nächster Satz':running?'Pause läuft':'Satzpause';
+    document.body.classList.toggle('timer-running',running);
+    document.body.classList.toggle('timer-finished',finished);
+  }
+
+  function stopTimer() {
+    localStorage.removeItem(TIMER_KEY);localStorage.removeItem(DONE_KEY);tickTimer();
   }
 
   function tickTimer() {
-    const end = getTimerEnd();
-
-    if (!end) {
-      document.body.classList.remove('timer-running');
-      const finishedAt = Number(localStorage.getItem(DONE_KEY));
-      const recentlyFinished = Number.isFinite(finishedAt) && Date.now() - finishedAt < 5000;
-      updateTimerText(recentlyFinished ? 0 : TIMER_SECONDS);
-      updateTimerButton(false);
-      if (!recentlyFinished) document.title = 'Flos Fitness';
+    const end=getTimerEnd();
+    if(!end){
+      const finishedAt=Number(localStorage.getItem(DONE_KEY));
+      const recentlyFinished=finishedAt>0&&Date.now()-finishedAt<5000;
+      updateTimerText(recentlyFinished?0:TIMER_SECONDS);
+      updateTimerButton(false,recentlyFinished);
+      if(!recentlyFinished){document.title='Flos Fitness';if(tickHandle){clearInterval(tickHandle);tickHandle=null;}}
       return;
     }
-
-    const remainingSeconds = Math.ceil((end - Date.now()) / 1000);
-
-    if (remainingSeconds > 0) {
-      document.body.classList.add('timer-running');
-      updateTimerText(remainingSeconds);
-      updateTimerButton(true);
-      document.title = `${remainingSeconds}s · Flos Fitness`;
+    const remaining=Math.ceil((end-Date.now())/1000);
+    if(remaining>0){
+      updateTimerText(remaining);updateTimerButton(true);
+      document.title=remaining+'s · Flos Fitness';
       return;
     }
-
-    updateTimerText(0);
-    updateTimerButton(false);
     localStorage.removeItem(TIMER_KEY);
-    document.body.classList.remove('timer-running');
-
-    if (!localStorage.getItem(DONE_KEY)) {
-      localStorage.setItem(DONE_KEY, String(Date.now()));
-      finishTimer();
-    }
+    updateTimerText(0);updateTimerButton(false,true);
+    if(!localStorage.getItem(DONE_KEY)){localStorage.setItem(DONE_KEY,String(Date.now()));finishTimer();}
   }
 
   function finishTimer() {
@@ -250,7 +287,8 @@
 
   function startTicking() {
     if (tickHandle) window.clearInterval(tickHandle);
-    tickHandle = window.setInterval(tickTimer, 250);
+    if(getTimerEnd() || (Number(localStorage.getItem(DONE_KEY))>0 && Date.now()-Number(localStorage.getItem(DONE_KEY))<5000))tickHandle = window.setInterval(tickTimer, 250);
+    else tickHandle=null;
   }
 
   function toast(message, important = false) {
@@ -278,18 +316,13 @@
     bar.id = 'workoutFocusBar';
     bar.className = 'workout-focus-bar';
     bar.innerHTML = `
-      <div class="workout-focus-copy">
-        <p class="eyebrow">Heute</p>
-        <h2>Workout</h2>
-        <div class="workout-progress-row">
-          <span id="workoutProgressText">0 / 0 Übungen</span>
-          <div class="workout-progress-track" aria-hidden="true"><i id="workoutProgressFill"></i></div>
-        </div>
+      <div class="workout-hero-top">
+        <div class="workout-focus-copy"><p class="eyebrow">Heute</p><h2>Workout</h2><p id="workoutNextLabel" class="workout-next-label">Dein nächster Satz.</p></div>
+        <div class="workout-score" aria-label="Abgeschlossene Übungen"><span id="workoutDoneNumber">0</span><small id="workoutTotalNumber">/ 0</small><span class="score-caption">ÜBUNGEN</span></div>
       </div>
-      <div class="focus-actions">
-        <button id="focusFirstExercise" class="primary-button">Start</button>
-        <button id="focusNextExercise" class="soft-button">Nächste offene</button>
-      </div>`;
+      <div class="workout-progress-track" aria-hidden="true"><i id="workoutProgressFill"></i></div>
+      <div class="workout-progress-row"><span id="workoutProgressText">0 / 0 Übungen</span><span id="workoutPercent">0 %</span></div>
+      <div class="focus-actions"><button id="focusNextExercise" class="primary-button">Training starten <span aria-hidden="true">→</span></button><button id="focusFirstExercise" class="soft-button">Erste Übung</button></div>`;
     const dayLabel = bar.querySelector('.eyebrow');
     if (dayLabel) dayLabel.textContent = 'Heute · ' + new Intl.DateTimeFormat('de-DE',{weekday:'long',day:'numeric',month:'long'}).format(new Date());
     const workoutSwitch = $('.workout-type-switch');
@@ -305,7 +338,14 @@
     const text = $('#workoutProgressText');
     const fill = $('#workoutProgressFill');
     if (text) text.textContent = `${done} / ${cards.length} Übungen`;
-    if (fill) fill.style.width = `${cards.length ? (done / cards.length) * 100 : 0}%`;
+    const percent=cards.length?Math.round(done/cards.length*100):0;
+    if(fill)fill.style.width=percent+'%';
+    if($('#workoutDoneNumber'))$('#workoutDoneNumber').textContent=String(done);
+    if($('#workoutTotalNumber'))$('#workoutTotalNumber').textContent='/ '+cards.length;
+    if($('#workoutPercent'))$('#workoutPercent').textContent=percent+' %';
+    const next=cards.find(card=>!card.classList.contains('done'));
+    if($('#workoutNextLabel'))$('#workoutNextLabel').textContent=next?'Als Nächstes: '+(next.querySelector('.exercise-name')?.textContent||'Übung'):'Stark. Alles erledigt.';
+    if($('#focusNextExercise'))$('#focusNextExercise').textContent=done===cards.length&&cards.length?'Training ansehen →':done?'Weiter trainieren →':'Training starten →';
   }
 
   function restoreDoneState() {
@@ -314,9 +354,10 @@
       const isDone = doneIds.has(card.dataset.id);
       card.classList.toggle('done', isDone);
       const button = card.querySelector('.done-button');
-      if (button) button.textContent = isDone ? 'Änderungen speichern' : 'Übung speichern';
+      if (button) button.textContent = isDone ? 'Aktualisieren' : 'Speichern';
     });
     updateWorkoutProgress();
+    applyAccordion();
   }
 
   function focusExercise(index) {
@@ -325,7 +366,9 @@
     const safeIndex = Math.min(Math.max(index, 0), cards.length - 1);
     cards.forEach((card) => card.classList.remove('focus-card'));
     cards[safeIndex].classList.add('focus-card');
-    cards[safeIndex].scrollIntoView({ behavior: 'smooth', block: 'start' });
+    openExercise[getWorkoutType()]=cards[safeIndex].dataset.id;
+    applyAccordion();
+    requestAnimationFrame(()=>cards[safeIndex].scrollIntoView({behavior:reducedMotion()?'auto':'smooth',block:'start'}));
   }
 
   function focusNextOpenExercise() {
@@ -345,8 +388,8 @@
         card.querySelector('.exercise-head')?.prepend(badge);
       }
     });
-    applyChoiceUI();
     applyWorkoutFilter();
+    applyChoiceUI();
   }
 
   function interceptTimerClicks() {
@@ -394,11 +437,11 @@
 
   function polishCopy() {
     const title = $('.topbar h1');
-    if (title) title.textContent = 'Flo Fitness';
+    if (title && !title.querySelector('span')) title.textContent = 'Flo Fitness';
     const installButton = $('#installButton');
     if (installButton) installButton.textContent = 'Installieren';
     const workoutButton = $('#finishWorkout');
-    if (workoutButton) workoutButton.textContent = 'Abschließen';
+    if (workoutButton && !workoutButton.querySelector('svg')) workoutButton.textContent = 'Abschließen';
 
     const labels = [['#trainingCount','Einträge'], ['#strengthGain','Volumen +Ø'], ['#readyToIncrease','Bereit für hoch']];
     labels.forEach(([selector,label]) => { const node=$(selector)?.parentElement?.querySelector('small'); if(node) node.textContent=label; });
@@ -427,13 +470,13 @@
 
   function refreshServiceWorker() {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('service-worker.js?v=23').catch(() => {});
+      navigator.serviceWorker.register('service-worker.js?v=24').catch(() => {});
     }
   }
 
   function boot() {
     document.body.classList.remove('ux-v10','ux-v11','ux-v13','ux-v20');
-    document.body.classList.add('ux-v22');
+    document.body.classList.add('ux-v24');
     buildWorkoutFocus();
     enhanceCards();
     applyWorkoutFilter();
@@ -444,6 +487,19 @@
     syncModeAccessibility();
     interceptTimerClicks();
     document.addEventListener('fitness:rest-start', () => setTimer(TIMER_SECONDS));
+    document.addEventListener('fitness:sets-change',applyAccordion);
+    document.addEventListener('fitness:exercise-saved',()=>{restoreDoneState();applyChoiceUI();});
+    document.addEventListener('fitness:cardio-saved',updateCardioPreview);
+    $('#cancelRest')?.addEventListener('click',stopTimer);
+    ['#runForm','#bikeForm'].forEach(sel=>$(sel)?.addEventListener('input',updateCardioPreview));
+    updateCardioPreview();
+    // Keep the bottom bar out of the way when the mobile keyboard is open.
+    const viewport=window.visualViewport;
+    function keyboardState(){const input=document.activeElement;document.body.classList.toggle('keyboard-open',Boolean(viewport&&input?.matches('input:not([type=file])')&&window.innerHeight-viewport.height>120));}
+    viewport?.addEventListener('resize',keyboardState);
+    document.addEventListener('focusin',keyboardState);
+    document.addEventListener('focusout',()=>requestAnimationFrame(keyboardState));
+    window.addEventListener('storage',e=>{if(e.key===TIMER_KEY||e.key===DONE_KEY){tickTimer();startTicking();}});
     setupTimerDocking();
     observeExerciseRenders();
     replaceBlockingAlerts();
@@ -452,6 +508,9 @@
 
     document.addEventListener('click', (event) => {
       if (event.target.closest('.mode-card')) setTimeout(syncModeAccessibility, 0);
+      const toggle=event.target.closest('.exercise-toggle');
+      if(toggle&&!toggle.disabled){toggleExercise(toggle.closest('.exercise-card'));return;}
+      if(event.target.closest('.next-exercise-button')){focusNextOpenExercise();return;}
 
       const workoutButton = event.target.closest('.workout-type-button');
       if (workoutButton) {
@@ -465,7 +524,9 @@
         const group = ALTERNATIVE_GROUPS.find((entry) => entry.key === card?.dataset.choiceGroup);
         if (group && card && !switcher.disabled && !getDoneExerciseIds().has(getActiveChoice(group))) {
           writeChoice(group.key, card.dataset.id);
+          openExercise[getWorkoutType()]=card.dataset.id;
           applyChoiceUI();
+          requestAnimationFrame(()=>card.scrollIntoView({behavior:reducedMotion()?'auto':'smooth',block:'start'}));
           toast(card.dataset.id === group.alternative ? 'Alternative für heute gewählt.' : 'Entweder ist wieder aktiv.');
         }
       }
@@ -480,8 +541,8 @@
     });
     document.addEventListener('fitness:authchange', () => scheduleTimerDock());
     $('#startTraining')?.addEventListener('click', () => scheduleTimerDock());
-    window.addEventListener('focus', () => { tickTimer(); restoreDoneState(); scheduleTimerDock(); });
-    document.addEventListener('visibilitychange', () => { tickTimer(); scheduleTimerDock(); });
+    window.addEventListener('focus', () => { tickTimer(); startTicking(); restoreDoneState(); scheduleTimerDock(); });
+    document.addEventListener('visibilitychange', () => { tickTimer(); startTicking(); scheduleTimerDock(); });
 
     window.setTimeout(() => {
       buildWorkoutFocus();

@@ -15,6 +15,17 @@
   const logoutButton = document.querySelector('#logoutButton');
   const resetButton = document.querySelector('#resetPassphrase');
   const resetHint = document.querySelector('#resetPassphraseHint');
+  const visibilityButton = document.querySelector('#togglePassphrase');
+  function hidePassphrase() {
+    passwordInput.type='password';confirmInput.type='password';
+    visibilityButton.textContent='Passphrase anzeigen';visibilityButton.setAttribute('aria-pressed','false');
+  }
+  visibilityButton.addEventListener('click',()=>{
+    const visible=passwordInput.type==='password';
+    passwordInput.type=visible?'text':'password';confirmInput.type=visible?'text':'password';
+    visibilityButton.textContent=visible?'Passphrase ausblenden':'Passphrase anzeigen';
+    visibilityButton.setAttribute('aria-pressed',String(visible));
+  });
 
   function toHex(bytes) { return Array.from(bytes, b=>b.toString(16).padStart(2,'0')).join(''); }
   function fromHex(value) { return Uint8Array.from(value.match(/.{2}/g), v=>parseInt(v,16)); }
@@ -30,6 +41,7 @@
     return toHex(new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:fromHex(salt),iterations:ITERATIONS},key,256)));
   }
   function configureForm(setup) {
+    hidePassphrase();
     title.textContent=setup?'Gerätesperre einrichten':'App entsperren';
     explanation.textContent=setup?'Lege eine neue, nur auf diesem Gerät verwendete Passphrase fest. Mindestens 12 Zeichen. Kein Online-Konto.':'Gib deine lokale Passphrase ein. Deine Trainingsdaten bleiben auf diesem Gerät.';
     confirmLabel.hidden=!setup;
@@ -114,7 +126,7 @@
       configureForm(false);
       unlock();
     }catch(e){errorBox.textContent='Entsperren fehlgeschlagen. Prüfe den lokalen Speicher und HTTPS.';}
-    finally{passwordInput.value='';confirmInput.value='';busy=false;submitButton.disabled=!storageOk;resetButton.disabled=false;}
+    finally{passwordInput.value='';confirmInput.value='';hidePassphrase();busy=false;submitButton.disabled=!storageOk;resetButton.disabled=false;}
   });
   resetButton?.addEventListener('click',()=>{
     if(busy)return;
