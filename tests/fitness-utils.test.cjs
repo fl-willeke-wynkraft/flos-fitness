@@ -44,3 +44,13 @@ assert.equal(grouped.slice(0,-2).length,8);
 assert.equal(choiceGroups.length,3);
 assert.equal(JSON.stringify(groupWorkoutExercises([{id:'reverse'}],[])),JSON.stringify([[{id:'reverse'}]]));
 console.log('Exercise pairing regression tests passed.');
+
+const { formatDateField } = require('../fitness-utils.js');
+assert.equal(formatDateField('2026-12-02'),'02.12.2026');
+assert.equal(formatDateField('2027-01-01'),'01.01.2027');
+assert.equal(formatDateField('2024-02-29'),'29.02.2024');
+assert.equal(formatDateField('2026-02-29'),'Datum wählen');
+assert.equal(formatDateField(''),'Datum wählen');
+assert.equal(formatDateField(null),'Datum wählen');
+assert.equal(formatDateField('02.12.2026'),'Datum wählen');
+console.log('Date display regression tests passed.');

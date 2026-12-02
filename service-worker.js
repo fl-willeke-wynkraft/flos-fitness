@@ -1,5 +1,5 @@
-const CACHE_NAME = 'flos-fitness-v24';
-const VERSION = '24';
+const CACHE_NAME = 'flos-fitness-v25';
+const VERSION = '25';
 const scope = new URL(self.registration.scope);
 const assets = ['index.html','styles.css','auth.js','fitness-utils.js','app.js','fix.js','ux.js','manifest.webmanifest'];
 const allowedPaths = new Set([...assets,'','icons/icon.svg','1.jpeg','2.jpeg','3.jpeg','4.jpeg'].map(path=>new URL(path,scope).pathname));

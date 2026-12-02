@@ -407,7 +407,12 @@
   function setupTimerDocking() {
     const dock = $('.training-dock');
     if (!dock) return;
-    if (typeof ResizeObserver === 'function') new ResizeObserver(scheduleTimerDock).observe(dock);
+    if (typeof ResizeObserver === 'function') {
+      const observer=new ResizeObserver(scheduleTimerDock);
+      observer.observe(dock);
+      const nav=$('.bottom-nav');
+      if(nav)observer.observe(nav);
+    }
     window.addEventListener('resize', scheduleTimerDock);
     scheduleTimerDock();
   }
@@ -419,6 +424,8 @@
       dockScheduled = false;
       const height = $('.training-dock')?.getBoundingClientRect().height || 0;
       if (height > 0) document.documentElement.style.setProperty('--dock-height', height + 'px');
+      const navHeight=$('.bottom-nav')?.getBoundingClientRect().height||0;
+      if(navHeight>0)document.documentElement.style.setProperty('--bottom-nav-height',navHeight+'px');
     });
   }
 
@@ -470,7 +477,7 @@
 
   function refreshServiceWorker() {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('service-worker.js?v=24').catch(() => {});
+      navigator.serviceWorker.register('service-worker.js?v=25').catch(() => {});
     }
   }
 
