@@ -31,7 +31,13 @@
     { id: "biceps", name: "Bizeps", fullName: "Bizeps + Stange", icon: "💪", target: "20 kg + Stange", note: "hoch?", coaching: "Runter mit den Armen du Sau!", sets: [{ kg: 10, reps: 10 }, { kg: 10, reps: 12 }, { kg: 10, reps: 5 }] },
     { id: "cablecurl", name: "O Kabelzug-Bizeps", fullName: "Kabelzug-Bizeps", icon: "🪢", target: "14 kg", note: "hoch?", sets: [{ kg: 14, reps: 12 }, { kg: 14, reps: 11 }, { kg: 14, reps: 10 }] },
     { id: "triceps", name: "Trizeps", fullName: "Trizepsdrücken", icon: "🔱", target: "45 kg", note: "hoch?", sets: [{ kg: 32, reps: 12 }, { kg: 32, reps: 9 }, { kg: 27, reps: 10 }] },
-    { id: "abs", name: "Bauch", fullName: "Hanging Sit-Ups", icon: "🔥", target: "Körpergewicht", note: "", sets: [{ kg: 0, reps: 14 }, { kg: 0, reps: 16 }, { kg: 0, reps: 0 }] }
+    { id: "abs", name: "Bauch", fullName: "Hanging Sit-Ups", icon: "🔥", target: "Körpergewicht", note: "", sets: [{ kg: 0, reps: 14 }, { kg: 0, reps: 16 }, { kg: 0, reps: 0 }] },
+    { id: "legpress", name: "Beinpresse", fullName: "Beinpresse", icon: "LP", target: "Arbeitsgewicht setzen", note: "", sets: [{ kg: 0, reps: 10 }, { kg: 0, reps: 10 }, { kg: 0, reps: 10 }] },
+    { id: "legcurl", name: "Beinbeuger", fullName: "Beinbeuger Maschine", icon: "BC", target: "Arbeitsgewicht setzen", note: "", sets: [{ kg: 0, reps: 12 }, { kg: 0, reps: 12 }, { kg: 0, reps: 12 }] },
+    { id: "legextension", name: "Beinstrecker", fullName: "Beinstrecker Maschine", icon: "BE", target: "Arbeitsgewicht setzen", note: "", sets: [{ kg: 0, reps: 12 }, { kg: 0, reps: 12 }, { kg: 0, reps: 12 }] },
+    { id: "calves", name: "Wadenheben", fullName: "Wadenheben", icon: "WH", target: "Arbeitsgewicht setzen", note: "", sets: [{ kg: 0, reps: 15 }, { kg: 0, reps: 15 }, { kg: 0, reps: 15 }] },
+    { id: "abductors", name: "Abduktoren", fullName: "Abduktoren Maschine", icon: "ABD", target: "Arbeitsgewicht setzen", note: "", sets: [{ kg: 0, reps: 15 }, { kg: 0, reps: 15 }, { kg: 0, reps: 15 }] },
+    { id: "adductors", name: "Adduktoren", fullName: "Adduktoren Maschine", icon: "ADD", target: "Arbeitsgewicht setzen", note: "", sets: [{ kg: 0, reps: 15 }, { kg: 0, reps: 15 }, { kg: 0, reps: 15 }] }
   ];
   const seedLogs = [
     { id: cryptoId(), type: "run", date: today(), title: "Laufen Zone 2", distance: 4, minutes: 34, note: "Aus deinem bisherigen Plan übernommen." },
@@ -61,8 +67,10 @@
     const previousWeight = getPreviousWorkingWeight(id);
     const baseline = Number(progression.referenceWeight) || previousWeight;
 
+    if (!Number(progression.baseVolume) && volume > 0) progression.baseVolume = volume;
     progression.bestVolume = Math.max(progression.bestVolume || 0, volume);
     if (!Number(progression.referenceWeight) && previousWeight > 0) progression.referenceWeight = previousWeight;
+    if (!Number(progression.referenceWeight) && previousWeight <= 0 && currentWeight > 0) progression.referenceWeight = currentWeight;
 
     const existing = state.logs.find(log => log.type === "fitness" && log.date === today() && log.exerciseId === id);
     if (existing) {
