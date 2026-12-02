@@ -34,3 +34,13 @@ assert.throws(()=>normalizeBackup({...backup,logs:[{...backup.logs[0],sets:[null
 assert.throws(()=>normalizeBackup({...backup,logs:[{...backup.logs[0],date:'2026-02-31'}]},['bd']),/Datum/);
 assert.throws(()=>normalizeBackup({...backup,progression:{bd:{markers:4}}},['bd']),/markers/);
 console.log('Backup validation tests passed.');
+
+const { groupWorkoutExercises, choiceGroups } = require('../fitness-utils.js');
+const unordered = ['bd','butterfly','shoulder','side','lat','reverse','row','biceps','cablecurl','triceps','abs','legcurl','legpress'].map(id=>({id}));
+const grouped = groupWorkoutExercises(unordered,['legpress','legcurl']);
+assert.equal(JSON.stringify(grouped.map(g=>g.map(e=>e.id))),JSON.stringify([['bd'],['butterfly'],['shoulder','side'],['lat'],['row','reverse'],['biceps','cablecurl'],['triceps'],['abs'],['legpress'],['legcurl']]));
+assert.equal(grouped.flat().length,unordered.length);
+assert.equal(grouped.slice(0,-2).length,8);
+assert.equal(choiceGroups.length,3);
+assert.equal(JSON.stringify(groupWorkoutExercises([{id:'reverse'}],[])),JSON.stringify([[{id:'reverse'}]]));
+console.log('Exercise pairing regression tests passed.');

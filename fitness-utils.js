@@ -155,7 +155,42 @@
     return {logs,progression,draft,setChecks};
   }
 
-  const utils = Object.freeze({ countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup });
+  // Primary/alternative pairs are shared by rendering and progress selection.
+  const choiceGroups = Object.freeze([
+    Object.freeze({key:'shoulders',primary:'shoulder',alternative:'side'}),
+    Object.freeze({key:'back',primary:'row',alternative:'reverse'}),
+    Object.freeze({key:'biceps',primary:'biceps',alternative:'cablecurl'})
+  ]);
+
+  function groupWorkoutExercises(exercises, legOrder) {
+    const byId = new Map(exercises.map(exercise => [exercise.id, exercise]));
+    const legs = new Set(legOrder);
+    const used = new Set();
+    const groups = [];
+    for (const exercise of exercises) {
+      if (legs.has(exercise.id) || used.has(exercise.id)) continue;
+      const parent = choiceGroups.find(pair => pair.alternative === exercise.id);
+      if (parent && byId.has(parent.primary) && !legs.has(parent.primary)) continue;
+      const group = [exercise];
+      used.add(exercise.id);
+      const pair = choiceGroups.find(entry => entry.primary === exercise.id);
+      const alternative = pair && byId.get(pair.alternative);
+      if (alternative && !legs.has(alternative.id) && !used.has(alternative.id)) {
+        group.push(alternative);
+        used.add(alternative.id);
+      }
+      groups.push(group);
+    }
+    for (const id of legOrder) {
+      if (byId.has(id) && !used.has(id)) {
+        groups.push([byId.get(id)]);
+        used.add(id);
+      }
+    }
+    return groups;
+  }
+
+  const utils = Object.freeze({ countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup, choiceGroups, groupWorkoutExercises });
   root.FlosFitnessUtils = utils;
   if (typeof module !== 'undefined' && module.exports) module.exports = utils;
 })(typeof window !== 'undefined' ? window : globalThis);

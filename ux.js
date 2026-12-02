@@ -5,18 +5,12 @@
   const TIMER_SECONDS = 90;
   const CHOICE_KEY = 'flos-fitness-eo-choice-v1';
   const WORKOUT_KEY = 'flos-fitness-workout-v1';
-  const ALTERNATIVE_GROUPS = [
-    { key: 'shoulders', primary: 'shoulder', alternative: 'side' },
-    { key: 'back', primary: 'row', alternative: 'reverse' },
-    { key: 'biceps', primary: 'biceps', alternative: 'cablecurl' }
-  ];
+  const ALTERNATIVE_GROUPS = FlosFitnessUtils.choiceGroups;
 
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => Array.from(document.querySelectorAll(selector));
 
   let tickHandle = null;
-  let timerCard = null;
-  let timerAnchor = null;
   let dockScheduled = false;
 
   function localToday() {
@@ -73,13 +67,14 @@
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', String(active));
     });
+    $$('.exercise-group').forEach(group => { group.hidden = group.dataset.workout !== workout; });
     $$('.exercise-card').forEach((card) => {
       card.hidden = card.dataset.workout !== workout;
     });
     const heading = $('#workoutFocusBar h2');
     if (heading) heading.textContent = workout === 'legs' ? 'Leg Day' : 'Oberkörper';
     const sectionHeading = $('#fitnessView .section-heading h2');
-    if (sectionHeading) sectionHeading.textContent = workout === 'legs' ? 'Leg Day' : 'Oberkörper-Training';
+    if (sectionHeading) sectionHeading.textContent = 'Deine Übungen';
     renumberVisibleCards();
   }
 
@@ -107,10 +102,12 @@
 
   function getActiveChoice(group) {
     const doneIds = getDoneExerciseIds();
-    if (doneIds.has(group.alternative)) return group.alternative;
+    const choice = readChoices()?.[localToday()]?.[group.key];
+    const validChoice = choice === group.primary || choice === group.alternative ? choice : group.primary;
+    if (doneIds.has(validChoice)) return validChoice;
     if (doneIds.has(group.primary)) return group.primary;
-    const choices = readChoices();
-    return choices?.[localToday()]?.[group.key] || group.primary;
+    if (doneIds.has(group.alternative)) return group.alternative;
+    return validChoice;
   }
 
   function isExerciseActive(id) {
@@ -165,8 +162,9 @@
           switcher.textContent = isPrimary ? 'Standard für heute' : 'Alternative aktiv';
           switcher.disabled = true;
         } else {
-          switcher.disabled = false;
-          switcher.textContent = isPrimary ? 'Zurück zu Entweder' : 'Heute stattdessen';
+          const locked = doneIds.has(activeId);
+          switcher.disabled = locked;
+          switcher.textContent = locked ? 'Heute bereits gespeichert' : isPrimary ? 'Zurück zu Entweder' : 'Heute stattdessen';
         }
 
         if (doneIds.has(id)) card.classList.add('done');
@@ -292,6 +290,8 @@
         <button id="focusFirstExercise" class="primary-button">Start</button>
         <button id="focusNextExercise" class="soft-button">Nächste offene</button>
       </div>`;
+    const dayLabel = bar.querySelector('.eyebrow');
+    if (dayLabel) dayLabel.textContent = 'Heute · ' + new Intl.DateTimeFormat('de-DE',{weekday:'long',day:'numeric',month:'long'}).format(new Date());
     const workoutSwitch = $('.workout-type-switch');
     if (workoutSwitch) workoutSwitch.after(bar); else fitnessView.prepend(bar);
 
@@ -325,7 +325,7 @@
     const safeIndex = Math.min(Math.max(index, 0), cards.length - 1);
     cards.forEach((card) => card.classList.remove('focus-card'));
     cards[safeIndex].classList.add('focus-card');
-    cards[safeIndex].scrollIntoView({ behavior: 'smooth', block: 'center' });
+    cards[safeIndex].scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function focusNextOpenExercise() {
@@ -360,16 +360,11 @@
     }, true);
   }
 
+  // The navigation and timer now share one sticky container. No reparenting.
   function setupTimerDocking() {
-    timerCard = $('.timer-card');
-    if (!timerCard || timerAnchor) return;
-
-    timerAnchor = document.createElement('div');
-    timerAnchor.className = 'timer-anchor';
-    timerAnchor.setAttribute('aria-hidden', 'true');
-    timerCard.before(timerAnchor);
-
-    window.addEventListener('scroll', scheduleTimerDock, { passive: true });
+    const dock = $('.training-dock');
+    if (!dock) return;
+    if (typeof ResizeObserver === 'function') new ResizeObserver(scheduleTimerDock).observe(dock);
     window.addEventListener('resize', scheduleTimerDock);
     scheduleTimerDock();
   }
@@ -379,29 +374,9 @@
     dockScheduled = true;
     requestAnimationFrame(() => {
       dockScheduled = false;
-      updateTimerDock();
+      const height = $('.training-dock')?.getBoundingClientRect().height || 0;
+      if (height > 0) document.documentElement.style.setProperty('--dock-height', height + 'px');
     });
-  }
-
-  function updateTimerDock() {
-    if (!timerCard || !timerAnchor || document.body.classList.contains('auth-locked') || document.body.classList.contains('motivation-open')) return;
-    const modeGrid = $('.mode-grid');
-    const navBottom = modeGrid ? modeGrid.getBoundingClientRect().bottom : 84;
-    const dockTop = Math.max(8, navBottom + 8);
-    document.documentElement.style.setProperty('--timer-dock-top', `${dockTop}px`);
-
-    const shouldDock = timerAnchor.getBoundingClientRect().top <= dockTop;
-    const isDocked = timerCard.classList.contains('timer-docked');
-
-    if (shouldDock && !isDocked) {
-      timerAnchor.style.height = `${timerCard.getBoundingClientRect().height}px`;
-      document.body.append(timerCard);
-      timerCard.classList.add('timer-docked');
-    } else if (!shouldDock && isDocked) {
-      timerCard.classList.remove('timer-docked');
-      timerAnchor.after(timerCard);
-      timerAnchor.style.height = '0px';
-    }
   }
 
   function syncModeAccessibility() {
@@ -419,7 +394,9 @@
 
   function polishCopy() {
     const title = $('.topbar h1');
-    if (title) title.textContent = 'Flo';
+    if (title) title.textContent = 'Flo Fitness';
+    const installButton = $('#installButton');
+    if (installButton) installButton.textContent = 'Installieren';
     const workoutButton = $('#finishWorkout');
     if (workoutButton) workoutButton.textContent = 'Abschließen';
 
@@ -450,13 +427,13 @@
 
   function refreshServiceWorker() {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('service-worker.js?v=21').catch(() => {});
+      navigator.serviceWorker.register('service-worker.js?v=22').catch(() => {});
     }
   }
 
   function boot() {
-    document.body.classList.remove('ux-v10');
-    document.body.classList.add('ux-v11', 'ux-v13', 'ux-v20');
+    document.body.classList.remove('ux-v10','ux-v11','ux-v13','ux-v20');
+    document.body.classList.add('ux-v22');
     buildWorkoutFocus();
     enhanceCards();
     applyWorkoutFilter();
@@ -486,7 +463,7 @@
       if (switcher) {
         const card = switcher.closest('.exercise-card');
         const group = ALTERNATIVE_GROUPS.find((entry) => entry.key === card?.dataset.choiceGroup);
-        if (group && card) {
+        if (group && card && !switcher.disabled && !getDoneExerciseIds().has(getActiveChoice(group))) {
           writeChoice(group.key, card.dataset.id);
           applyChoiceUI();
           toast(card.dataset.id === group.alternative ? 'Alternative für heute gewählt.' : 'Entweder ist wieder aktiv.');
@@ -497,7 +474,7 @@
       if (doneButton) {
         const card = doneButton.closest('.exercise-card');
         const group = ALTERNATIVE_GROUPS.find((entry) => entry.primary === card?.dataset.id || entry.alternative === card?.dataset.id);
-        if (group && card) writeChoice(group.key, card.dataset.id);
+        if (group && card && getDoneExerciseIds().has(card.dataset.id)) writeChoice(group.key, card.dataset.id);
         setTimeout(() => { restoreDoneState(); applyChoiceUI(); }, 30);
       }
     });

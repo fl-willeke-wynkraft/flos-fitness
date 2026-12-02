@@ -54,7 +54,18 @@
   function loadState() { try { const raw = localStorage.getItem(STORE_KEY); if (raw) { const stored = JSON.parse(raw); if (stored && Array.isArray(stored.logs) && stored.progression && typeof stored.progression === 'object' && stored.draft && typeof stored.draft === 'object') { for (const exercise of plan) { if (!Array.isArray(stored.draft[exercise.id]) || (LEG_EXERCISE_IDS.has(exercise.id) && stored.draft[exercise.id].every(set => Number(set?.kg) === 0) && !stored.logs.some(log => log.type === "fitness" && log.exerciseId === exercise.id))) stored.draft[exercise.id] = exercise.sets.map(set => ({ ...set })); if (!stored.progression[exercise.id]) stored.progression[exercise.id] = { markers: countExclamationMarks(exercise.note), confirmedIncreases: 0, referenceWeight: getPlanReferenceWeight(exercise), baseVolume: getPlannedVolume(exercise), bestVolume: getPlannedVolume(exercise) }; stored.progression[exercise.id].increases = FlosFitnessUtils.countActualIncreases(stored.logs, exercise.id); if (!Number.isFinite(Number(stored.progression[exercise.id].confirmedIncreases))) stored.progression[exercise.id].confirmedIncreases = Number(stored.progression[exercise.id].increases) || 0; if (!Number.isFinite(Number(stored.progression[exercise.id].referenceWeight)) || Number(stored.progression[exercise.id].referenceWeight) <= 0) { const historicWeight = getLatestWorkingWeight(stored.logs, exercise.id); const plannedWeight = getPlanReferenceWeight(exercise); if (historicWeight > 0) stored.progression[exercise.id].referenceWeight = historicWeight; else if (plannedWeight > 0) stored.progression[exercise.id].referenceWeight = plannedWeight; } } return stored; } } } catch (error) { console.warn("State konnte nicht geladen werden", error); } return { logs: seedLogs, progression: Object.fromEntries(plan.map((exercise) => [exercise.id, { markers: countExclamationMarks(exercise.note), increases: 0, confirmedIncreases: 0, referenceWeight: getPlanReferenceWeight(exercise), baseVolume: getPlannedVolume(exercise), bestVolume: getPlannedVolume(exercise) }])), draft: Object.fromEntries(plan.map((exercise) => [exercise.id, exercise.sets.map((set) => ({ ...set }))])) }; }
   function saveState() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (error) { console.error('Speichern fehlgeschlagen', error); showMessage('Speichern fehlgeschlagen. Bitte Speicherplatz prüfen und Backup exportieren.'); } }
   function bindEvents() { els.modeCards.forEach((card) => card.addEventListener("click", () => switchMode(card.dataset.mode))); els.finishWorkout.addEventListener("click", finishWorkout); els.runForm.addEventListener("submit", saveRun); els.bikeForm.addEventListener("submit", saveBike); els.exportJson.addEventListener("click", exportJson); els.importJson.addEventListener("change", importJson); els.resetData.addEventListener("click", resetData); let deferredInstallPrompt = null; window.addEventListener("beforeinstallprompt", (event) => { event.preventDefault(); deferredInstallPrompt = event; els.installButton.hidden = false; }); els.installButton.addEventListener("click", async () => { if (!deferredInstallPrompt) return; deferredInstallPrompt.prompt(); await deferredInstallPrompt.userChoice; deferredInstallPrompt = null; els.installButton.hidden = true; }); }
-  function switchMode(mode) { document.body.dataset.mode = mode; els.modeCards.forEach((card) => card.classList.toggle("active", card.dataset.mode === mode)); Object.entries(els.views).forEach(([key, view]) => view.classList.toggle("active-view", key === mode)); }
+  function switchMode(mode) {
+    if (!els.views[mode]) return;
+    const changed = document.body.dataset.mode !== mode;
+    document.body.dataset.mode = mode;
+    els.modeCards.forEach(card => {
+      const active = card.dataset.mode === mode;
+      card.classList.toggle("active", active);
+      card.setAttribute("aria-pressed", String(active));
+    });
+    Object.entries(els.views).forEach(([key,view]) => view.classList.toggle("active-view", key === mode));
+    if (changed) requestAnimationFrame(() => els.views[mode].scrollIntoView({block:"start",behavior:"auto"}));
+  }
   function render() { renderExercises(); renderDashboard(); renderInsights(); renderLogs(); }
   function setChecks(id) {
     if (!state.setChecks || state.setChecks.date !== today()) state.setChecks = { date: today(), items: {} };
@@ -65,8 +76,13 @@
   function renderExercises() {
     els.exerciseCards.textContent = "";
     const workout = localStorage.getItem("flos-fitness-workout-v1") === "legs" ? "legs" : "upper";
-    const displayPlan = [...plan.filter(e => !LEG_EXERCISE_IDS.has(e.id)), ...["legpress","abductors","adductors","legcurl","legextension","calves"].map(id => plan.find(e => e.id === id)).filter(Boolean)];
-    displayPlan.forEach(exercise => {
+    const groups = FlosFitnessUtils.groupWorkoutExercises(plan, ["legpress","abductors","adductors","legcurl","legextension","calves"]);
+    groups.forEach(exercises => {
+      const group = document.createElement("section");
+      group.className = "exercise-group" + (exercises.length > 1 ? " has-alternative" : "");
+      group.dataset.workout = LEG_EXERCISE_IDS.has(exercises[0].id) ? "legs" : "upper";
+      group.hidden = group.dataset.workout !== workout;
+      exercises.forEach(exercise => {
       const card = els.exerciseTemplate.content.firstElementChild.cloneNode(true);
       const progression = getProgression(exercise.id);
       card.dataset.id = exercise.id;
@@ -78,6 +94,8 @@
       const ready = progression.markers >= 3;
       const refWeight = Number(progression.referenceWeight) || getLatestWorkingWeight(state.logs, exercise.id);
       const progress = card.querySelector(".progression-box");
+      const summary = document.createElement("div");
+      summary.className = "progress-summary";
       const heading = document.createElement("strong");
       heading.textContent = ready ? "Bereit zum Erhöhen" : "Progression";
       const markers = document.createElement("span");
@@ -89,10 +107,18 @@
       action.className = "increase-button soft-button";
       action.textContent = "Gewicht erhöht";
       action.addEventListener("click", () => manualIncrease(exercise.id));
-      progress.append(heading, markers);
-      if (refWeight > 0) progress.append(weight);
-      if (exercise.coaching) { const note=document.createElement("span"); note.className="coaching-note"; note.textContent=exercise.coaching; progress.append(note); }
-      progress.append(action);
+      const markerTrack = document.createElement("div");
+      markerTrack.className = "marker-track";
+      markerTrack.setAttribute("aria-hidden", "true");
+      for (let i=0; i<3; i++) {
+        const part = document.createElement("i");
+        part.classList.toggle("filled", i < Number(progression.markers || 0));
+        markerTrack.append(part);
+      }
+      summary.append(heading, markerTrack, markers);
+      if (refWeight > 0) summary.append(weight);
+      if (exercise.coaching) { const note=document.createElement("span"); note.className="coaching-note"; note.textContent=exercise.coaching; summary.append(note); }
+      progress.append(summary, action);
       progress.classList.toggle("ready", ready);
       const sets = card.querySelector(".sets");
       const last = state.logs.filter(log => log.type === "fitness" && log.exerciseId === exercise.id && log.date < today() && Array.isArray(log.sets)).sort((a,b) => String(b.date).localeCompare(String(a.date)))[0];
@@ -100,14 +126,14 @@
       if (!Array.isArray(state.draft[exercise.id])) state.draft[exercise.id] = draftSets.map(s => ({...s}));
       const tableHead=document.createElement("div");
       tableHead.className="set-table-head";
-      ["Satz","Zuletzt","kg","Wdh.","✓"].forEach(t => { const span=document.createElement("span"); span.textContent=t; tableHead.append(span); });
+      ["Satz",last ? "Zuletzt" : "Referenz","kg","Wdh.","✓"].forEach(t => { const span=document.createElement("span"); span.textContent=t; tableHead.append(span); });
       sets.append(tableHead);
       const checks = setChecks(exercise.id);
       draftSets.forEach((set,index) => {
         const row=document.createElement("div"); row.className="set-row";
         const number=document.createElement("span"); number.className="set-number"; number.textContent=String(index+1);
         const previous=document.createElement("span"); previous.className="previous-set";
-        const p=last?.sets?.[index];
+        const p=last ? last.sets[index] : exercise.sets[index];
         previous.textContent=p && Number(p.reps)>0 ? formatKg(Number(p.kg)||0)+" × "+Number(p.reps) : "–";
         const kgInput=document.createElement("input"); kgInput.type="number"; kgInput.step="0.5"; kgInput.min="0"; kgInput.inputMode="decimal"; kgInput.value=Number(set.kg)>0?String(Number(set.kg)):""; kgInput.placeholder="0"; kgInput.setAttribute("aria-label","Gewicht Satz "+(index+1));
         const repsInput=document.createElement("input"); repsInput.type="number"; repsInput.step="1"; repsInput.min="0"; repsInput.inputMode="numeric"; repsInput.value=Number(set.reps)>0?String(Number(set.reps)):""; repsInput.placeholder="–"; repsInput.setAttribute("aria-label","Wiederholungen Satz "+(index+1));
@@ -127,7 +153,9 @@
       const hint=document.createElement("p"); hint.className="set-hint"; hint.textContent="Haken startet Pause · Übung speichern sichert die Sätze"; sets.append(hint);
       card.querySelector(".hoch-button").addEventListener("click",()=>markHoch(exercise.id));
       card.querySelector(".done-button").addEventListener("click",()=>logExercise(exercise.id));
-      els.exerciseCards.append(card);
+      group.append(card);
+      });
+      els.exerciseCards.append(group);
     });
   }
   function updateDraft(id, index, key, value) { if (!state.draft[id]) state.draft[id] = []; if (!state.draft[id][index]) state.draft[id][index] = { kg: 0, reps: 0 }; state.draft[id][index][key] = Number(value) || 0; saveState(); }
@@ -348,5 +376,5 @@
     finally{event.target.value='';}
   }
   function resetData() { if (!confirm("Alle lokalen Daten zurücksetzen?")) return; localStorage.removeItem(STORE_KEY); location.reload(); }
-  function registerServiceWorker() { if ("serviceWorker" in navigator) { navigator.serviceWorker.register("service-worker.js?v=21").catch((error) => console.warn("Service Worker konnte nicht registriert werden.", error)); } }
+  function registerServiceWorker() { if ("serviceWorker" in navigator) { navigator.serviceWorker.register("service-worker.js?v=22").catch((error) => console.warn("Service Worker konnte nicht registriert werden.", error)); } }
 })();

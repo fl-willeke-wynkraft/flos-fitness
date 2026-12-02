@@ -1,7 +1,7 @@
-const CACHE_NAME = 'flos-fitness-v21';
-const VERSION = '21';
+const CACHE_NAME = 'flos-fitness-v22';
+const VERSION = '22';
 const scope = new URL(self.registration.scope);
-const assets = ['index.html','styles.css','ux.css','ux-timer.css','auth.js','fitness-utils.js','app.js','fix.js','ux.js','manifest.webmanifest'];
+const assets = ['index.html','styles.css','auth.js','fitness-utils.js','app.js','fix.js','ux.js','manifest.webmanifest'];
 const allowedPaths = new Set([...assets,'','icons/icon.svg','1.jpeg','2.jpeg','3.jpeg','4.jpeg'].map(path=>new URL(path,scope).pathname));
 const versioned = assets.map(path => path === 'index.html' ? './index.html' : './'+path+'?v='+VERSION);
 self.addEventListener('install', event => {

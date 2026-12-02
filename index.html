@@ -5,15 +5,13 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#244f3a">
+  <meta name="theme-color" content="#173d30">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Flo Fitness">
   <title>Flos Fitness</title>
-  <link rel="manifest" href="manifest.webmanifest?v=21">
-  <link rel="stylesheet" href="styles.css?v=21">
-  <link rel="stylesheet" href="ux.css?v=21">
-  <link rel="stylesheet" href="ux-timer.css?v=21">
+  <link rel="manifest" href="manifest.webmanifest?v=22">
+  <link rel="stylesheet" href="styles.css?v=22">
   <style>
     html.auth-locked,body.auth-locked{margin:0;overflow:hidden!important;overscroll-behavior:none!important;max-height:100%;background:#f3f0e8!important}
     body.auth-locked > :not(#loginOverlay):not(script):not(template){display:none!important}
@@ -65,6 +63,7 @@
   </header>
 
   <main class="shell">
+    <div class="training-dock">
     <nav class="mode-grid" aria-label="Trainingsbereich">
       <button type="button" class="mode-card active" data-mode="fitness" aria-pressed="true"><strong>Fitness</strong></button>
       <button type="button" class="mode-card" data-mode="run" aria-pressed="false"><strong>Laufen</strong></button>
@@ -75,6 +74,7 @@
     <section class="dashboard-grid">
       <article class="metric-card timer-card"><span id="globalTimer">90</span><small>Sekunden Pause</small><button id="globalTimerButton" class="primary-button small">90s starten</button></article>
     </section>
+    </div>
 
     <section id="fitnessView" class="view active-view">
       <div class="workout-type-switch" role="group" aria-label="Workout auswählen"><button type="button" class="workout-type-button active" data-workout-type="upper" aria-pressed="true">Oberkörper</button><button type="button" class="workout-type-button" data-workout-type="legs" aria-pressed="false">Leg Day</button></div>
@@ -97,10 +97,10 @@
 
   <template id="exerciseTemplate"><article class="exercise-card"><div class="exercise-head"><div class="exercise-image" aria-hidden="true"></div><div><h3></h3><p class="exercise-meta"></p></div></div><div class="progression-box"></div><div class="sets"></div><div class="card-actions"><button class="timer-button soft-button">90s</button><button class="hoch-button soft-button">hoch!</button><button class="done-button primary-button">Übung speichern</button></div></article></template>
 
-  <script src="auth.js?v=21" defer></script>
-  <script src="fitness-utils.js?v=21" defer></script>
-  <script src="app.js?v=21" defer></script>
-  <script src="fix.js?v=21" defer></script>
-  <script src="ux.js?v=21" defer></script>
+  <script src="auth.js?v=22" defer></script>
+  <script src="fitness-utils.js?v=22" defer></script>
+  <script src="app.js?v=22" defer></script>
+  <script src="fix.js?v=22" defer></script>
+  <script src="ux.js?v=22" defer></script>
 </body>
 </html>
