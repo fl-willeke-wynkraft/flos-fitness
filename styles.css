@@ -170,3 +170,6 @@ body.timer-running .timer-card{background:var(--green);box-shadow:inset 3px 0 0 
 @media(min-width:760px){.exercise-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.workout-focus-bar{grid-template-columns:minmax(0,1fr) minmax(220px,.55fr);align-items:end}.log-form{grid-template-columns:repeat(3,minmax(0,1fr))}.log-form label:has(input[id$='Note']){grid-column:auto}}
 @media(max-width:365px){.topbar,.shell{width:calc(100% - 16px)}.exercise-card{padding:11px}.exercise-group.has-alternative .choice-alternative{margin-inline-start:6px}.set-table-head,.set-row{grid-template-columns:20px minmax(0,1.08fr) minmax(0,1fr) minmax(0,.8fr) 44px;gap:4px}.log-form{grid-template-columns:minmax(0,1fr)}.progression-box{padding:8px;gap:5px}.progression-box .increase-button{max-width:94px}.mode-card{font-size:12px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+#loginForm .reset-passphrase-hint{font-size:12px;line-height:1.45;text-align:center;color:#58695f}
+#resetPassphrase{min-height:44px;background:#edf2e8;color:#24513d}

@@ -10,8 +10,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Flo Fitness">
   <title>Flos Fitness</title>
-  <link rel="manifest" href="manifest.webmanifest?v=22">
-  <link rel="stylesheet" href="styles.css?v=22">
+  <link rel="manifest" href="manifest.webmanifest?v=23">
+  <link rel="stylesheet" href="styles.css?v=23">
   <style>
     html.auth-locked,body.auth-locked{margin:0;overflow:hidden!important;overscroll-behavior:none!important;max-height:100%;background:#f3f0e8!important}
     body.auth-locked > :not(#loginOverlay):not(script):not(template){display:none!important}
@@ -36,6 +36,8 @@
       <label id="loginConfirmLabel" hidden>Passphrase wiederholen<input id="loginConfirm" type="password" maxlength="256" autocomplete="new-password"></label>
       <button class="primary-button" type="submit">Entsperren</button>
       <small id="loginError" class="login-error" role="alert"></small>
+      <button id="resetPassphrase" type="button" class="soft-button" hidden>Passphrase vergessen?</button>
+      <p id="resetPassphraseHint" class="reset-passphrase-hint" hidden>Setzt nur die lokale Sperre zurück. Deine Trainingsdaten bleiben erhalten.</p>
     </form>
   </section>
 
@@ -97,10 +99,10 @@
 
   <template id="exerciseTemplate"><article class="exercise-card"><div class="exercise-head"><div class="exercise-image" aria-hidden="true"></div><div><h3></h3><p class="exercise-meta"></p></div></div><div class="progression-box"></div><div class="sets"></div><div class="card-actions"><button class="timer-button soft-button">90s</button><button class="hoch-button soft-button">hoch!</button><button class="done-button primary-button">Übung speichern</button></div></article></template>
 
-  <script src="auth.js?v=22" defer></script>
-  <script src="fitness-utils.js?v=22" defer></script>
-  <script src="app.js?v=22" defer></script>
-  <script src="fix.js?v=22" defer></script>
-  <script src="ux.js?v=22" defer></script>
+  <script src="auth.js?v=23" defer></script>
+  <script src="fitness-utils.js?v=23" defer></script>
+  <script src="app.js?v=23" defer></script>
+  <script src="fix.js?v=23" defer></script>
+  <script src="ux.js?v=23" defer></script>
 </body>
 </html>

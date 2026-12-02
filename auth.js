@@ -13,6 +13,8 @@
   const passwordInput = document.querySelector('#loginPassword');
   const errorBox = document.querySelector('#loginError');
   const logoutButton = document.querySelector('#logoutButton');
+  const resetButton = document.querySelector('#resetPassphrase');
+  const resetHint = document.querySelector('#resetPassphraseHint');
 
   function toHex(bytes) { return Array.from(bytes, b=>b.toString(16).padStart(2,'0')).join(''); }
   function fromHex(value) { return Uint8Array.from(value.match(/.{2}/g), v=>parseInt(v,16)); }
@@ -35,6 +37,8 @@
     passwordInput.autocomplete=setup?'new-password':'current-password';
     passwordInput.minLength=setup?12:0;
     submitButton.textContent=setup?'Sperre einrichten':'Entsperren';
+    resetButton.hidden=setup;
+    resetHint.hidden=setup;
   }
 
   function syncViewport() {
@@ -79,8 +83,10 @@
   } catch(e) {
     storageOk=false;
     lock();
-    errorBox.textContent='Gerätesperre konnte nicht gelesen werden. Trainingsdaten nicht löschen. Bitte Backup sichern, bevor du den Speicher änderst.';
+    errorBox.textContent='Gerätesperre konnte nicht gelesen werden. Du kannst sie unten zurücksetzen, ohne deine Trainingsdaten zu löschen.';
     submitButton.disabled=true;
+    resetButton.hidden=false;
+    resetHint.hidden=false;
   }
 
   form.addEventListener('submit',async event=>{
@@ -91,7 +97,7 @@
       errorBox.textContent=pass.length<12?'Mindestens 12 Zeichen verwenden.':'Die Passphrasen stimmen nicht überein.';
       return;
     }
-    busy=true; submitButton.disabled=true; errorBox.textContent='';
+    busy=true; submitButton.disabled=true; resetButton.disabled=true; errorBox.textContent='';
     try {
       if(!window.isSecureContext || !crypto.subtle)throw Error('HTTPS erforderlich.');
       if(!credential){
@@ -108,7 +114,49 @@
       configureForm(false);
       unlock();
     }catch(e){errorBox.textContent='Entsperren fehlgeschlagen. Prüfe den lokalen Speicher und HTTPS.';}
-    finally{passwordInput.value='';confirmInput.value='';busy=false;submitButton.disabled=false;}
+    finally{passwordInput.value='';confirmInput.value='';busy=false;submitButton.disabled=!storageOk;resetButton.disabled=false;}
+  });
+  resetButton?.addEventListener('click',()=>{
+    if(busy)return;
+    if(!window.confirm('Nur die lokale Passphrase zurücksetzen? Deine Trainingshistorie bleibt erhalten. Du musst anschließend eine neue Passphrase einrichten.'))return;
+    try {
+      sessionStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(LEGACY_KEY);
+      localStorage.removeItem(LOCK_KEY);
+      credential=null;
+      storageOk=true;
+      passwordInput.value='';
+      confirmInput.value='';
+      submitButton.disabled=false;
+      configureForm(true);
+      lock();
+      errorBox.textContent='';
+    } catch(e) {
+      errorBox.textContent='Zurücksetzen fehlgeschlagen. Bitte lösche nicht deine gesamten Website-Daten.';
+    }
+  });
+  // Keep the lock in sync if this browser has multiple tabs open.
+  window.addEventListener('storage',event=>{
+    if(event.key!==LOCK_KEY)return;
+    if(busy)return;
+    try {
+      credential=readLock();
+      sessionStorage.removeItem(SESSION_KEY);
+      storageOk=true;
+      submitButton.disabled=false;
+      passwordInput.value='';
+      confirmInput.value='';
+      errorBox.textContent='';
+      configureForm(!credential);
+      lock();
+    } catch(e) {
+      storageOk=false;
+      submitButton.disabled=true;
+      resetButton.hidden=false;
+      resetHint.hidden=false;
+      lock();
+      errorBox.textContent='Gerätesperre konnte nicht gelesen werden. Du kannst sie zurücksetzen.';
+    }
   });
   logoutButton?.addEventListener('click',()=>{
     sessionStorage.removeItem(SESSION_KEY);
