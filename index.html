@@ -1,27 +1,41 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" class="auth-locked">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#244f3a">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Flo Fitness">
   <title>Flos Fitness</title>
-  <link rel="manifest" href="manifest.webmanifest?v=17">
-  <link rel="stylesheet" href="styles.css?v=17">
-  <link rel="stylesheet" href="ux.css?v=17">
-  <link rel="stylesheet" href="ux-timer.css?v=17">
+  <link rel="manifest" href="manifest.webmanifest?v=20">
+  <link rel="stylesheet" href="styles.css?v=20">
+  <link rel="stylesheet" href="ux.css?v=20">
+  <link rel="stylesheet" href="ux-timer.css?v=20">
+  <style>
+    html.auth-locked,body.auth-locked{margin:0;overflow:hidden!important;overscroll-behavior:none!important;max-height:100%;background:#f3f0e8!important}
+    body.auth-locked > :not(#loginOverlay):not(script):not(template){display:none!important}
+    #loginOverlay{z-index:1000;position:fixed;inset:auto 0 auto;top:var(--login-top,0px);height:var(--login-vh,100dvh);max-height:var(--login-vh,100dvh);overflow-y:auto;overscroll-behavior:contain;background:#f3f0e8;color:#171c1a;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));align-items:safe center;justify-items:center}
+    #loginForm{width:min(420px,100%);background:#fff;color:#171c1a;border:1px solid #d5dad6;box-shadow:none;border-radius:20px;backdrop-filter:none;padding:22px;color-scheme:light}
+    #loginForm h1{color:#171c1a;font-size:32px;letter-spacing:-.04em}
+    #loginForm p,#loginForm label{color:#46514a}
+    #loginForm input{background:#fff!important;color:#172033!important;-webkit-text-fill-color:#172033!important;caret-color:#172033;border:1px solid #9aa8a0;font-size:16px;min-height:48px}
+    #loginForm input::placeholder{color:#596273!important;-webkit-text-fill-color:#596273!important;opacity:1}
+    #loginForm input:-webkit-autofill{-webkit-text-fill-color:#172033!important;-webkit-box-shadow:0 0 0 1000px #fff inset!important}
+    #loginForm .primary-button{background:#244f3a!important;color:#fff!important;min-height:48px}
+    #loginForm .login-error{color:#a42620}
+  </style>
 </head>
-<body class="auth-locked">
+<body class="auth-locked" data-mode="fitness">
   <section id="loginOverlay" class="login-overlay">
     <form id="loginForm" class="login-card" autocomplete="on">
       <p class="eyebrow">Private Training Zone</p>
       <h1>Login</h1>
       <p>Einloggen, dann Training starten.</p>
-      <label>User<input id="loginUser" autocomplete="username" placeholder="User" required></label>
+      <label>Benutzername<input id="loginUser" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Benutzername" required></label>
       <label>Passwort<input id="loginPassword" type="password" autocomplete="current-password" placeholder="Passwort" required></label>
       <button class="primary-button" type="submit">Einloggen</button>
-      <small id="loginError" class="login-error"></small>
+      <small id="loginError" class="login-error" role="alert"></small>
     </form>
   </section>
 
@@ -49,43 +63,42 @@
   </header>
 
   <main class="shell">
-    <section class="daily-boost">
-      <div id="dailyBoostImage" class="daily-boost-image"></div>
-      <div>
-        <p class="eyebrow">Motivation</p>
-        <h2 id="dailyBoostText">Get up bro, it's time to show them your prime.</h2>
-      </div>
-    </section>
-
-    <section class="mode-grid" aria-label="Trainingsart auswählen">
-      <button class="mode-card active" data-mode="fitness"><span class="mode-visual">🏋️</span><strong>Fitness</strong><small>Übungen, Sätze, Timer, Progression</small></button>
-      <button class="mode-card" data-mode="run"><span class="mode-visual">🏃</span><strong>Laufen</strong><small>Zone 2, Distanz, Pace, Puls</small></button>
-      <button class="mode-card" data-mode="bike"><span class="mode-visual">🚴</span><strong>Fahrrad</strong><small>Gym-Bike, Zeit, Speed, Distanz</small></button>
-    </section>
+    <nav class="mode-grid" aria-label="Trainingsbereich">
+      <button type="button" class="mode-card active" data-mode="fitness" aria-pressed="true"><strong>Fitness</strong></button>
+      <button type="button" class="mode-card" data-mode="run" aria-pressed="false"><strong>Laufen</strong></button>
+      <button type="button" class="mode-card" data-mode="bike" aria-pressed="false"><strong>Rad</strong></button>
+      <button type="button" class="mode-card" data-mode="history" aria-pressed="false"><strong>Verlauf</strong></button>
+    </nav>
 
     <section class="dashboard-grid">
-      <article class="metric-card"><span id="trainingCount">0</span><small>Logs gesamt</small></article>
-      <article class="metric-card"><span id="strengthGain">0%</span><small>Kraftzuwachs Ø</small></article>
-      <article class="metric-card"><span id="readyToIncrease">0</span><small>Übungen bereit für hoch</small></article>
       <article class="metric-card timer-card"><span id="globalTimer">90</span><small>Sekunden Pause</small><button id="globalTimerButton" class="primary-button small">90s starten</button></article>
     </section>
 
     <section id="fitnessView" class="view active-view">
+      <div class="workout-type-switch" role="group" aria-label="Workout auswählen"><button type="button" class="workout-type-button active" data-workout-type="upper" aria-pressed="true">Oberkörper</button><button type="button" class="workout-type-button" data-workout-type="legs" aria-pressed="false">Leg Day</button></div>
       <div class="section-heading"><div><p class="eyebrow">Heute</p><h2>Fitness-Training</h2></div><button id="finishWorkout" class="primary-button">Workout speichern</button></div>
       <div id="exerciseCards" class="exercise-grid"></div>
     </section>
 
     <section id="runView" class="view"><div class="section-heading"><div><p class="eyebrow">Cardio</p><h2>Laufen loggen</h2></div></div><form id="runForm" class="log-form"><label>Datum<input id="runDate" type="date"></label><label>Typ<input id="runType" type="text" value="Zone 2"></label><label>Distanz km<input id="runDistance" type="number" step="0.01" placeholder="4.1"></label><label>Zeit min<input id="runMinutes" type="number" step="1" placeholder="34"></label><label>Puls Ø<input id="runPulse" type="number" step="1" placeholder="154"></label><label>Notiz<input id="runNote" type="text" placeholder="locker, schwer, Beine müde ..."></label><button class="primary-button" type="submit">Lauf speichern</button></form></section>
     <section id="bikeView" class="view"><div class="section-heading"><div><p class="eyebrow">Cardio</p><h2>Fahrrad loggen</h2></div></div><form id="bikeForm" class="log-form"><label>Datum<input id="bikeDate" type="date"></label><label>Ort<input id="bikeType" type="text" value="Gym-Bike"></label><label>Distanz km<input id="bikeDistance" type="number" step="0.01" placeholder="20"></label><label>Zeit min<input id="bikeMinutes" type="number" step="1" placeholder="37"></label><label>Speed km/h<input id="bikeSpeed" type="number" step="0.1" placeholder="32.3"></label><label>Notiz<input id="bikeNote" type="text" placeholder="Intervall, locker, schwer ..."></label><button class="primary-button" type="submit">Fahrrad speichern</button></form></section>
-    <section class="history-panel"><div class="section-heading"><div><p class="eyebrow">Auswertung</p><h2>Logs & Fortschritt</h2></div><div class="actions"><button id="exportJson" class="soft-button">Export</button><label class="soft-button file-button">Import<input id="importJson" type="file" accept="application/json"></label><button id="resetData" class="danger-button">Reset</button></div></div><div id="insights" class="insight-grid"></div><div id="logList" class="log-list"></div></section>
+    <section id="historyView" class="view history-panel"><div class="section-heading"><div><p class="eyebrow">Auswertung</p><h2>Logs & Fortschritt</h2></div><div class="actions"><button id="exportJson" class="soft-button">Export</button><label class="soft-button file-button">Import<input id="importJson" type="file" accept="application/json"></label><button id="resetData" class="danger-button">Reset</button></div></div><div class="history-metrics">      <article class="metric-card"><span id="trainingCount">0</span><small>Logs gesamt</small></article>
+      <article class="metric-card"><span id="strengthGain">0%</span><small>Kraftzuwachs Ø</small></article>
+      <article class="metric-card"><span id="readyToIncrease">0</span><small>Übungen bereit für hoch</small></article>
+</div><div id="insights" class="insight-grid"></div><div id="logList" class="log-list"></div></section>
+    <details class="daily-boost">
+      <summary>Motivation des Tages</summary>
+      <div id="dailyBoostImage" class="daily-boost-image"></div>
+      <p id="dailyBoostText" class="daily-boost-quote"></p>
+    </details>
   </main>
 
-  <template id="exerciseTemplate"><article class="exercise-card"><div class="exercise-head"><div class="exercise-image" aria-hidden="true"></div><div><h3></h3><p class="exercise-meta"></p></div></div><div class="progression-box"></div><div class="sets"></div><div class="card-actions"><button class="timer-button soft-button">90s</button><button class="hoch-button soft-button">hoch!</button><button class="done-button primary-button">Übung loggen</button></div></article></template>
+  <template id="exerciseTemplate"><article class="exercise-card"><div class="exercise-head"><div class="exercise-image" aria-hidden="true"></div><div><h3></h3><p class="exercise-meta"></p></div></div><div class="progression-box"></div><div class="sets"></div><div class="card-actions"><button class="timer-button soft-button">90s</button><button class="hoch-button soft-button">hoch!</button><button class="done-button primary-button">Übung speichern</button></div></article></template>
 
-  <script src="auth.js?v=17" defer></script>
-  <script src="fitness-utils.js?v=17" defer></script>
-  <script src="app.js?v=17" defer></script>
-  <script src="fix.js?v=17" defer></script>
-  <script src="ux.js?v=17" defer></script>
+  <script src="auth.js?v=20" defer></script>
+  <script src="fitness-utils.js?v=20" defer></script>
+  <script src="app.js?v=20" defer></script>
+  <script src="fix.js?v=20" defer></script>
+  <script src="ux.js?v=20" defer></script>
 </body>
 </html>

@@ -1,48 +1,37 @@
-const CACHE_NAME = 'flos-fitness-v14';
-const APP_ASSETS = [
-  './', './index.html', './styles.css', './ux.css', './ux-timer.css',
-  './auth.js', './fitness-utils.js', './app.js', './fix.js', './ux.js',
-  './manifest.webmanifest', './icons/icon.svg',
-  './1.jpeg', './2.jpeg', './3.jpeg', './4.jpeg'
-];
-
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(APP_ASSETS))
-      .then(() => self.skipWaiting())
-  );
+const CACHE_NAME = 'flos-fitness-v20';
+const VERSION = '20';
+const scope = new URL(self.registration.scope);
+const assets = ['index.html','styles.css','ux.css','ux-timer.css','auth.js','fitness-utils.js','app.js','fix.js','ux.js','manifest.webmanifest'];
+const versioned = assets.map(path => path === 'index.html' ? './index.html' : './'+path+'?v='+VERSION);
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache=await caches.open(CACHE_NAME);
+    await cache.addAll(versioned.map(path=>new Request(path,{cache:'reload'})));
+    await Promise.allSettled(['./icons/icon.svg','./1.jpeg','./2.jpeg','./3.jpeg','./4.jpeg'].map(path=>cache.add(path)));
+    await self.skipWaiting();
+  })());
 });
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key))))
-      .then(() => self.clients.claim())
-  );
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const keys=await caches.keys();
+    await Promise.all(keys.filter(key=>key.startsWith('flos-fitness-')&&key!==CACHE_NAME).map(key=>caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
-
-self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-  const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
-  event.respondWith(
-    fetch(event.request)
-      .then(response => {
-        if (response.ok) {
-          const copy = response.clone();
-          event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy)));
-        }
-        return response;
-      })
-      .catch(async () => {
-        const cached = await caches.match(event.request, { ignoreSearch: true });
-        if (cached) return cached;
-        if (event.request.mode === 'navigate') {
-          const fallback = await caches.match('./index.html');
-          if (fallback) return fallback;
-        }
-        return Response.error();
-      })
-  );
+self.addEventListener('fetch', event => {
+  const req=event.request, url=new URL(req.url);
+  if(req.method!=='GET'||url.origin!==scope.origin||!url.pathname.startsWith(scope.pathname))return;
+  event.respondWith((async()=>{
+    const cache=await caches.open(CACHE_NAME);
+    try {
+      const res=await fetch(req,{cache:'no-cache'});
+      if(res.ok)await cache.put(req,res.clone());
+      return res;
+    } catch(e) {
+      const exact=await cache.match(req);
+      if(exact)return exact;
+      if(req.mode==='navigate')return (await cache.match(new URL('index.html',scope).href))||Response.error();
+      return Response.error();
+    }
+  })());
 });

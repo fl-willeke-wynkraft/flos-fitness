@@ -14,23 +14,34 @@
     return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, '0')).join('');
   }
 
-  function lock() {
-    document.body.classList.add('auth-locked');
-    if (overlay) {
-      overlay.hidden = false;
-      overlay.classList.remove('is-hidden');
-      overlay.style.display = 'grid';
-    }
+  function syncViewport() {
+    if (!document.body.classList.contains('auth-locked')) return;
+    const viewport = window.visualViewport;
+    document.documentElement.style.setProperty('--login-vh', (viewport?.height || window.innerHeight) + 'px');
+    document.documentElement.style.setProperty('--login-top', (viewport?.offsetTop || 0) + 'px');
   }
-
+  function setAppHidden(locked) {
+    document.documentElement.classList.toggle('auth-locked', locked);
+    document.body.classList.toggle('auth-locked', locked);
+    document.querySelectorAll('body > header, body > main, #motivationModal').forEach(el => { el.inert = locked; });
+    if (overlay) {
+      overlay.hidden = !locked;
+      overlay.classList.toggle('is-hidden', !locked);
+      overlay.style.display = locked ? 'grid' : 'none';
+    }
+    if (locked) { window.scrollTo(0, 0); syncViewport(); }
+    else { document.documentElement.style.removeProperty('--login-vh'); document.documentElement.style.removeProperty('--login-top'); }
+    document.dispatchEvent(new CustomEvent('fitness:authchange', {detail:{locked}}));
+  }
+  function lock() { setAppHidden(true); }
   function unlock() {
-    document.body.classList.remove('auth-locked');
-    if (overlay) {
-      overlay.hidden = true;
-      overlay.classList.add('is-hidden');
-      overlay.style.display = 'none';
-    }
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    setAppHidden(false);
+    window.scrollTo(0,0);
   }
+  window.visualViewport?.addEventListener('resize', syncViewport);
+  window.visualViewport?.addEventListener('scroll', syncViewport);
+  window.addEventListener('resize', syncViewport);
 
   function isAuthenticated() {
     return localStorage.getItem(AUTH_KEY) === 'ok';

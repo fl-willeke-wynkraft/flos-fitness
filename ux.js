@@ -39,7 +39,7 @@
   function getDoneExerciseIds() {
     const state = readState();
     if (!state || !Array.isArray(state.logs)) return new Set();
-    const validDates = new Set([localToday(), new Date().toISOString().slice(0, 10)]);
+    const validDates = new Set([localToday()]);
     return new Set(
       state.logs
         .filter((log) => log?.type === 'fitness' && validDates.has(log.date) && log.exerciseId)
@@ -63,17 +63,17 @@
 
   function getVisibleCards() {
     const workout = getWorkoutType();
-    return $('.exercise-card').filter((card) => card.dataset.workout === workout && isExerciseActive(card.dataset.id));
+    return $$('.exercise-card').filter((card) => card.dataset.workout === workout && isExerciseActive(card.dataset.id));
   }
 
   function applyWorkoutFilter() {
     const workout = getWorkoutType();
-    $('.workout-type-button').forEach((button) => {
+    $$('.workout-type-button').forEach((button) => {
       const active = button.dataset.workoutType === workout;
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', String(active));
     });
-    $('.exercise-card').forEach((card) => {
+    $$('.exercise-card').forEach((card) => {
       card.hidden = card.dataset.workout !== workout;
     });
     const heading = $('#workoutFocusBar h2');
@@ -173,6 +173,7 @@
       });
     });
 
+    renumberVisibleCards();
     updateWorkoutProgress();
   }
 
@@ -208,6 +209,7 @@
     const end = getTimerEnd();
 
     if (!end) {
+      document.body.classList.remove('timer-running');
       const finishedAt = Number(localStorage.getItem(DONE_KEY));
       const recentlyFinished = Number.isFinite(finishedAt) && Date.now() - finishedAt < 5000;
       updateTimerText(recentlyFinished ? 0 : TIMER_SECONDS);
@@ -312,7 +314,7 @@
       const isDone = doneIds.has(card.dataset.id);
       card.classList.toggle('done', isDone);
       const button = card.querySelector('.done-button');
-      if (button) button.textContent = isDone ? 'Heute geloggt' : 'Übung loggen';
+      if (button) button.textContent = isDone ? 'Änderungen speichern' : 'Übung speichern';
     });
     updateWorkoutProgress();
   }
@@ -382,7 +384,7 @@
   }
 
   function updateTimerDock() {
-    if (!timerCard || !timerAnchor) return;
+    if (!timerCard || !timerAnchor || document.body.classList.contains('auth-locked') || document.body.classList.contains('motivation-open')) return;
     const modeGrid = $('.mode-grid');
     const navBottom = modeGrid ? modeGrid.getBoundingClientRect().bottom : 84;
     const dockTop = Math.max(8, navBottom + 8);
@@ -421,10 +423,8 @@
     const workoutButton = $('#finishWorkout');
     if (workoutButton) workoutButton.textContent = 'Abschließen';
 
-    const metricLabels = $$('.metric-card small');
-    if (metricLabels[0]) metricLabels[0].textContent = 'Logs';
-    if (metricLabels[1]) metricLabels[1].textContent = 'Volumen +Ø';
-    if (metricLabels[2]) metricLabels[2].textContent = 'Bereit für hoch';
+    const labels = [['#trainingCount','Einträge'], ['#strengthGain','Volumen +Ø'], ['#readyToIncrease','Bereit für hoch']];
+    labels.forEach(([selector,label]) => { const node=$(selector)?.parentElement?.querySelector('small'); if(node) node.textContent=label; });
 
     const boostEyebrow = $('.daily-boost .eyebrow');
     if (boostEyebrow) boostEyebrow.textContent = 'Heute';
@@ -450,13 +450,13 @@
 
   function refreshServiceWorker() {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('service-worker.js?v=18').catch(() => {});
+      navigator.serviceWorker.register('service-worker.js?v=20').catch(() => {});
     }
   }
 
   function boot() {
     document.body.classList.remove('ux-v10');
-    document.body.classList.add('ux-v11', 'ux-v13');
+    document.body.classList.add('ux-v11', 'ux-v13', 'ux-v20');
     buildWorkoutFocus();
     enhanceCards();
     applyWorkoutFilter();
@@ -466,12 +466,12 @@
     addInputGuards();
     syncModeAccessibility();
     interceptTimerClicks();
+    document.addEventListener('fitness:rest-start', () => setTimer(TIMER_SECONDS));
     setupTimerDocking();
     observeExerciseRenders();
     replaceBlockingAlerts();
     startTicking();
     tickTimer();
-    refreshServiceWorker();
 
     document.addEventListener('click', (event) => {
       if (event.target.closest('.mode-card')) setTimeout(syncModeAccessibility, 0);
@@ -501,6 +501,8 @@
         setTimeout(() => { restoreDoneState(); applyChoiceUI(); }, 30);
       }
     });
+    document.addEventListener('fitness:authchange', () => scheduleTimerDock());
+    $('#startTraining')?.addEventListener('click', () => scheduleTimerDock());
     window.addEventListener('focus', () => { tickTimer(); restoreDoneState(); scheduleTimerDock(); });
     document.addEventListener('visibilitychange', () => { tickTimer(); scheduleTimerDock(); });
 
