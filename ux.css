@@ -460,9 +460,50 @@ body.ux-v11 {
   padding: 1rem;
 }
 
-.ux-v11 input {
+.ux-v11 :where(.shell) input {
   border: 1px solid var(--app-line);
   background: #fffdf8;
+}
+
+/* Login: independent, high-contrast field styling, including iOS autofill. */
+.ux-v11 .login-card {
+  color-scheme: light;
+}
+.ux-v11 .login-card input {
+  min-height: 48px;
+  font-size: 16px;
+  background: #fffdf8;
+  color: #172033;
+  -webkit-text-fill-color: #172033;
+  caret-color: #172033;
+  border: 1px solid #9ca3af;
+}
+.ux-v11 .login-card input::placeholder {
+  color: #596273;
+  -webkit-text-fill-color: #596273;
+  opacity: 1;
+}
+.ux-v11 .login-card input:focus {
+  outline: 2px solid #b2e5cf;
+  outline-offset: 3px;
+  border-color: #244f3a;
+}
+.ux-v11 .login-card input:-webkit-autofill {
+  -webkit-text-fill-color: #172033;
+  -webkit-box-shadow: 0 0 0 1000px #fffdf8 inset;
+  caret-color: #172033;
+}
+.ux-v11 .login-card .primary-button {
+  background: #244f3a;
+  color: #fffdf8;
+  min-height: 48px;
+}
+.ux-v11 .login-card label,
+.ux-v11 .login-card p {
+  color: #dce5ef;
+}
+.ux-v11 .login-card .login-error {
+  color: #fecaca;
 }
 
 .ux-v11 .actions {
