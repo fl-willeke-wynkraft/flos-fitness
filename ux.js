@@ -290,7 +290,8 @@
         <button id="focusFirstExercise" class="primary-button">Start</button>
         <button id="focusNextExercise" class="soft-button">Nächste offene</button>
       </div>`;
-    fitnessView.prepend(bar);
+    const workoutSwitch = $('.workout-type-switch');
+    if (workoutSwitch) workoutSwitch.after(bar); else fitnessView.prepend(bar);
 
     $('#focusFirstExercise')?.addEventListener('click', () => focusExercise(0));
     $('#focusNextExercise')?.addEventListener('click', focusNextOpenExercise);
