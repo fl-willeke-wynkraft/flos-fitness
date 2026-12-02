@@ -7,10 +7,36 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>Flos Fitness</title>
-  <link rel="manifest" href="manifest.webmanifest?v=17">
-  <link rel="stylesheet" href="styles.css?v=17">
-  <link rel="stylesheet" href="ux.css?v=17">
-  <link rel="stylesheet" href="ux-timer.css?v=17">
+  <link rel="manifest" href="manifest.webmanifest?v=19">
+  <link rel="stylesheet" href="styles.css?v=19">
+  <link rel="stylesheet" href="ux.css?v=19">
+  <link rel="stylesheet" href="ux-timer.css?v=19">
+  <style id="login-contrast-critical">
+    #loginForm { color-scheme: light; }
+    #loginForm input {
+      color: #172033 !important;
+      -webkit-text-fill-color: #172033 !important;
+      caret-color: #172033;
+      background: #fffdf8 !important;
+      border: 1px solid #9ca3af;
+      font-size: 16px;
+      min-height: 48px;
+    }
+    #loginForm input::placeholder {
+      color: #596273 !important;
+      -webkit-text-fill-color: #596273 !important;
+      opacity: 1;
+    }
+    #loginForm input:-webkit-autofill {
+      -webkit-text-fill-color: #172033 !important;
+      -webkit-box-shadow: 0 0 0 1000px #fffdf8 inset !important;
+    }
+    #loginForm input:focus { outline: 2px solid #b2e5cf; outline-offset: 3px; }
+    #loginForm label, #loginForm p { color: #dce5ef; }
+    #loginForm h1 { color: #fffdf8; }
+    #loginForm .primary-button { background: #244f3a; color: #fffdf8; min-height: 48px; }
+    #loginForm .login-error { color: #fecaca; }
+  </style>
 </head>
 <body class="auth-locked">
   <section id="loginOverlay" class="login-overlay">
@@ -82,10 +108,10 @@
 
   <template id="exerciseTemplate"><article class="exercise-card"><div class="exercise-head"><div class="exercise-image" aria-hidden="true"></div><div><h3></h3><p class="exercise-meta"></p></div></div><div class="progression-box"></div><div class="sets"></div><div class="card-actions"><button class="timer-button soft-button">90s</button><button class="hoch-button soft-button">hoch!</button><button class="done-button primary-button">Übung loggen</button></div></article></template>
 
-  <script src="auth.js?v=17" defer></script>
-  <script src="fitness-utils.js?v=17" defer></script>
-  <script src="app.js?v=17" defer></script>
-  <script src="fix.js?v=17" defer></script>
-  <script src="ux.js?v=17" defer></script>
+  <script src="auth.js?v=19" defer></script>
+  <script src="fitness-utils.js?v=19" defer></script>
+  <script src="app.js?v=19" defer></script>
+  <script src="fix.js?v=19" defer></script>
+  <script src="ux.js?v=19" defer></script>
 </body>
 </html>
