@@ -74,7 +74,88 @@
     return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, '0')}`;
   }
 
-  const utils = Object.freeze({ countActualIncreases, parseRun, parseBike, formatPace });
+  function normalizeBackup(input, allowedIds) {
+    const ids=new Set(allowedIds);
+    const record=value=>value!==null && typeof value==='object' && !Array.isArray(value);
+    function fail(field){throw new Error('Ungültiges Backup: '+field);}
+    function number(value,field,max=1e12,integer=false){
+      if(typeof value==='string' && /^\d+(\.\d+)?$/.test(value))value=Number(value);
+      if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>max||(integer&&!Number.isInteger(value)))fail(field);
+      return value;
+    }
+    function text(value,field,max=4096){
+      if(typeof value!=='string'||value.length>max)fail(field);
+      return value;
+    }
+    function date(value,field){
+      if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))fail(field);
+      const parsed=new Date(value+'T00:00:00Z');
+      if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==value)fail(field);
+      return value;
+    }
+    function sets(value,field){
+      if(!Array.isArray(value)||value.length>100)fail(field);
+      return value.map((s,i)=>{
+        if(!record(s))fail(field);
+        return {kg:number(s.kg,field+' kg',100000),reps:number(s.reps,field+' Wdh.',10000,true)};
+      });
+    }
+    function increase(value,field,withDate=false){
+      if(!record(value))fail(field);
+      const out={from:value.from==null?null:number(value.from,field+' von',100000),to:number(value.to,field+' auf',100000),source:value.source==='manual'?'manual':'auto'};
+      if(withDate)out.date=date(value.date,field+' Datum');
+      return out;
+    }
+    if(!record(input)||!Array.isArray(input.logs)||!record(input.draft)||!record(input.progression))fail('Grundstruktur');
+    if(input.logs.length>20000)fail('zu viele Einträge');
+    const logs=input.logs.map(log=>{
+      if(!record(log)||!['fitness','run','bike'].includes(log.type))fail('Log-Typ');
+      const out={id:text(log.id,'Log-ID',256),type:log.type,date:date(log.date,'Log-Datum'),title:text(log.title,'Titel',500)};
+      if(log.note!=null)out.note=text(log.note,'Notiz');
+      if(log.type==='fitness'){
+        if(!ids.has(log.exerciseId))fail('unbekannte Übungs-ID');
+        out.exerciseId=log.exerciseId;
+        out.sets=sets(log.sets,'Sätze');
+        out.volume=out.sets.reduce((sum,s)=>sum+s.kg*s.reps,0);
+        if(log.markersAtLog!=null)out.markersAtLog=number(log.markersAtLog,'Hoch-Marker',3,true);
+        if(log.confirmedIncrease!=null)out.confirmedIncrease=increase(log.confirmedIncrease,'Steigerung');
+      }else{
+        // Historical seed logs can intentionally omit distance or duration.
+        for(const field of ['distance','minutes','pace','pulse','speed']){
+          if(log[field]===null){out[field]=null;continue;}
+          if(log[field]!==undefined)out[field]=number(log[field],field,10000000);
+        }
+      }
+      return out;
+    });
+    const progression=Object.create(null),draft=Object.create(null);
+    for(const [id,p] of Object.entries(input.progression)){
+      if(!ids.has(id)||!record(p))fail('Progressions-ID');
+      const entry={};
+      for(const field of ['markers','increases','confirmedIncreases','baseVolume','bestVolume','referenceWeight']){
+        if(p[field]!==undefined)entry[field]=number(p[field],field,field==='markers'?3:1e12,['markers','increases','confirmedIncreases'].includes(field));
+      }
+      if(p.lastIncrease!=null)entry.lastIncrease=increase(p.lastIncrease,'letzte Steigerung',true);
+      progression[id]=entry;
+    }
+    for(const [id,value] of Object.entries(input.draft)){
+      if(!ids.has(id))fail('Entwurfs-ID');
+      draft[id]=sets(value,'Entwurf');
+    }
+    let setChecks=null;
+    if(input.setChecks!=null){
+      if(!record(input.setChecks)||!record(input.setChecks.items))fail('Satzstatus');
+      const items=Object.create(null);
+      for(const [id,value] of Object.entries(input.setChecks.items)){
+        if(!ids.has(id)||!Array.isArray(value)||value.length>100||value.some(v=>v!==null&&typeof v!=='boolean'))fail('Satzstatus');
+        items[id]=value.map(Boolean);
+      }
+      setChecks={date:date(input.setChecks.date,'Satzstatus-Datum'),items};
+    }
+    return {logs,progression,draft,setChecks};
+  }
+
+  const utils = Object.freeze({ countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup });
   root.FlosFitnessUtils = utils;
   if (typeof module !== 'undefined' && module.exports) module.exports = utils;
 })(typeof window !== 'undefined' ? window : globalThis);

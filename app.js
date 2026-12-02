@@ -172,7 +172,27 @@
   function saveBike(event) { event.preventDefault(); const parsed = FlosFitnessUtils.parseBike({ distance: $("#bikeDistance").value, minutes: $("#bikeMinutes").value, speed: $("#bikeSpeed").value }); if (parsed.error) { showMessage(parsed.error); return; } state.logs.unshift({ id: cryptoId(), type: "bike", date: $("#bikeDate").value || today(), title: $("#bikeType").value.trim() || "Fahrrad", ...parsed, note: $("#bikeNote").value.trim() }); saveState(); event.target.reset(); $("#bikeDate").value = today(); $("#bikeType").value = "Gym-Bike"; render(); }
   function renderDashboard() { els.trainingCount.textContent = state.logs.length; const gains = plan.map((exercise) => getStrengthGain(exercise.id)).filter((value) => Number.isFinite(value)); const avgGain = gains.length ? gains.reduce((a, b) => a + b, 0) / gains.length : 0; els.strengthGain.textContent = `${Math.round(avgGain)}%`; els.readyToIncrease.textContent = plan.filter((exercise) => getProgression(exercise.id).markers >= 3).length; }
   function renderInsights() { const runLogs = state.logs.filter((log) => log.type === "run" && log.distance); const bikeLogs = state.logs.filter((log) => log.type === "bike" && log.speed); const validPaces = runLogs.map(log => Number(log.pace) || (Number(log.distance) > 0 && Number(log.minutes) > 0 ? Number(log.minutes) / Number(log.distance) : 0)).filter(value => Number.isFinite(value) && value > 0); const bestRun = validPaces.length ? Math.min(...validPaces) : null; const bestBike = bikeLogs.length ? Math.max(...bikeLogs.map((log) => log.speed || 0)) : null; const ready = plan.filter((exercise) => getProgression(exercise.id).markers >= 3).map((exercise) => exercise.name); els.insights.innerHTML = `<article class="insight"><strong>Progression</strong><span>${ready.length ? `${ready.join(", ")} sollte erhöht werden.` : "Noch keine Übung hat 3 Hoch-Marker."}</span></article><article class="insight"><strong>Laufen</strong><span>${bestRun ? `Beste Pace: ${formatPace(bestRun)} min/km.` : "Noch keine Laufdaten mit Pace."}</span></article><article class="insight"><strong>Fahrrad</strong><span>${bestBike ? `Bester Speed: ${bestBike.toFixed(1).replace(".", ",")} km/h.` : "Noch keine Bike-Daten mit Speed."}</span></article>`; }
-  function renderLogs() { els.logList.textContent = ""; state.logs.slice(0, 30).forEach((log) => { const item = document.createElement("article"); item.className = "log-item"; let details = ""; if (log.type === "fitness") details = `${log.sets.map((set) => `${set.kg} kg x ${set.reps} Wdh.`).join(" · ")} · Volumen ${Math.round(log.volume)} kg · Volumen +${Math.round(getStrengthGain(log.exerciseId))}%${log.confirmedIncrease ? ` · ↑ ${formatKg(log.confirmedIncrease.from || 0)} → ${formatKg(log.confirmedIncrease.to)} kg` : ""}`; if (log.type === "run") details = `${log.distance || "?"} km · ${log.minutes || "?"} min · ${log.pace ? formatPace(log.pace) + " min/km" : "Pace offen"}${log.pulse ? ` · Puls Ø ${log.pulse}` : ""}`; if (log.type === "bike") details = `${log.distance || "?"} km · ${log.minutes || "?"} min · ${log.speed ? log.speed.toFixed(1).replace(".", ",") + " km/h" : "Speed offen"}`; item.innerHTML = `<header><h3>${escapeHtml(log.title)}</h3><small>${formatDate(log.date)} · ${labelForType(log.type)}</small></header><p>${escapeHtml(details)}${log.note ? ` · ${escapeHtml(log.note)}` : ""}</p>`; els.logList.append(item); }); }
+  function renderLogs() {
+    els.logList.textContent="";
+    state.logs.slice(0,30).forEach(log=>{
+      if(!log||typeof log!=="object")return;
+      const item=document.createElement("article");item.className="log-item";
+      const header=document.createElement("header"),title=document.createElement("h3"),meta=document.createElement("small"),p=document.createElement("p");
+      title.textContent=String(log.title||"Training");
+      meta.textContent=formatDate(log.date)+" · "+labelForType(log.type);
+      let details="";
+      if(log.type==="fitness"){
+        const sets=Array.isArray(log.sets)?log.sets:[];
+        details=sets.filter(s=>s&&typeof s==="object").map(s=>String(Number(s.kg)||0)+" kg × "+String(Number(s.reps)||0)+" Wdh.").join(" · ")+" · Volumen "+Math.round(Number(log.volume)||0)+" kg";
+        if(plan.some(e=>e.id===log.exerciseId))details+=" · Volumen +"+Math.round(getStrengthGain(log.exerciseId))+"%";
+        if(log.confirmedIncrease)details+=" · ↑ "+formatKg(log.confirmedIncrease.from||0)+" → "+formatKg(log.confirmedIncrease.to)+" kg";
+      }
+      if(log.type==="run")details=(Number(log.distance)||"?")+" km · "+(Number(log.minutes)||"?")+" min · "+(Number(log.pace)>0?formatPace(Number(log.pace))+" min/km":"Pace offen")+(Number(log.pulse)>0?" · Puls Ø "+Number(log.pulse):"");
+      if(log.type==="bike")details=(Number(log.distance)||"?")+" km · "+(Number(log.minutes)||"?")+" min · "+(Number(log.speed)>0?Number(log.speed).toFixed(1).replace(".",",")+" km/h":"Speed offen");
+      p.textContent=details+(log.note?" · "+String(log.note):"");
+      header.append(title,meta);item.append(header,p);els.logList.append(item);
+    });
+  }
   function getWorkingWeight(sets) {
     if (!Array.isArray(sets)) return 0;
     const valid = sets
@@ -288,7 +308,7 @@
     return Number.isFinite(number) ? String(number) : "";
   }
 
-  function getProgression(id) { if (!state.progression[id]) state.progression[id] = { markers: 0, increases: 0, confirmedIncreases: 0, baseVolume: 0, bestVolume: 0 }; return state.progression[id]; }
+  function getProgression(id) { if (!plan.some(exercise=>exercise.id===id)) return {markers:0,increases:0,confirmedIncreases:0,baseVolume:0,bestVolume:0}; if (!Object.hasOwn(state.progression,id) || !state.progression[id]) state.progression[id] = { markers: 0, increases: 0, confirmedIncreases: 0, baseVolume: 0, bestVolume: 0 }; return state.progression[id]; }
   function getStrengthGain(id) { const p = getProgression(id); return p.baseVolume ? ((p.bestVolume - p.baseVolume) / p.baseVolume) * 100 : 0; }
   function getPlanReferenceWeight(exercise) {
     if (!exercise || !LEG_EXERCISE_IDS.has(exercise.id)) return 0;
@@ -304,7 +324,29 @@
   function escapeHtml(value = "") { return String(value).replace(/[&<>"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[char])); }
   function showMessage(message) { window.alert(message); }
   function exportJson() { const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `flos-fitness-${today()}.json`; link.click(); URL.revokeObjectURL(url); }
-  async function importJson(event) { const file = event.target.files?.[0]; if (!file) return; try { const imported = JSON.parse(await file.text()); if (!imported || !Array.isArray(imported.logs) || !imported.progression || typeof imported.progression !== 'object' || Array.isArray(imported.progression) || !imported.draft || typeof imported.draft !== 'object' || Array.isArray(imported.draft)) throw new Error("Ungültiges Backup."); if (imported.logs.length > 100000) throw new Error("Backup zu groß."); if (imported.logs.some(log => !log || typeof log !== 'object' || !['fitness', 'run', 'bike'].includes(log.type) || !/^\d{4}-\d{2}-\d{2}$/.test(log.date || '') || typeof log.title !== 'string' || (log.type === 'fitness' && (!Array.isArray(log.sets) || log.sets.length > 100)))) throw new Error("Ungültige Log-Einträge im Backup."); Object.assign(state, { logs: imported.logs, progression: imported.progression, draft: imported.draft, setChecks: imported.setChecks || null }); plan.forEach(exercise => { const progression = getProgression(exercise.id); progression.increases = FlosFitnessUtils.countActualIncreases(state.logs, exercise.id); if (!Number.isFinite(Number(progression.confirmedIncreases))) progression.confirmedIncreases = Number(progression.increases) || 0; if (!Number(progression.referenceWeight)) { const latestWeight = getLatestWorkingWeight(state.logs, exercise.id); if (latestWeight > 0) progression.referenceWeight = latestWeight; } }); saveState(); render(); } catch (error) { alert(`Import fehlgeschlagen: ${error.message}`); } finally { event.target.value = ""; } }
+  async function importJson(event) {
+    const file=event.target.files?.[0];
+    if(!file)return;
+    try {
+      if(file.size>5*1024*1024)throw Error('Backup größer als 5 MB.');
+      const imported=FlosFitnessUtils.normalizeBackup(JSON.parse(await file.text()),plan.map(e=>e.id));
+      for(const exercise of plan){
+        if(!imported.draft[exercise.id])imported.draft[exercise.id]=exercise.sets.map(set=>({...set}));
+        const p=imported.progression[exercise.id]||(imported.progression[exercise.id]={markers:0,baseVolume:getPlannedVolume(exercise),bestVolume:getPlannedVolume(exercise)});
+        p.markers=Number(p.markers)||0;
+        p.increases=FlosFitnessUtils.countActualIncreases(imported.logs,exercise.id);
+        if(p.confirmedIncreases===undefined)p.confirmedIncreases=p.increases;
+        if(!p.referenceWeight)p.referenceWeight=getLatestWorkingWeight(imported.logs,exercise.id)||getPlanReferenceWeight(exercise);
+      }
+      if(!confirm('Geprüftes Backup mit '+imported.logs.length+' Einträgen importieren? Deine bisherigen lokalen Daten werden ersetzt. Exportiere sie vorher, falls du sie behalten möchtest.'))return;
+      // localStorage.setItem is atomic on failure. Persist first, mutate live state only after success.
+      localStorage.setItem(STORE_KEY,JSON.stringify(imported));
+      Object.assign(state,imported);
+      render();
+      showMessage('Backup importiert.');
+    }catch(error){showMessage('Import abgebrochen: '+error.message+' Bisherige Daten wurden nicht durch ein ungültiges Backup ersetzt.');}
+    finally{event.target.value='';}
+  }
   function resetData() { if (!confirm("Alle lokalen Daten zurücksetzen?")) return; localStorage.removeItem(STORE_KEY); location.reload(); }
-  function registerServiceWorker() { if ("serviceWorker" in navigator) { navigator.serviceWorker.register("service-worker.js?v=20").catch((error) => console.warn("Service Worker konnte nicht registriert werden.", error)); } }
+  function registerServiceWorker() { if ("serviceWorker" in navigator) { navigator.serviceWorker.register("service-worker.js?v=21").catch((error) => console.warn("Service Worker konnte nicht registriert werden.", error)); } }
 })();

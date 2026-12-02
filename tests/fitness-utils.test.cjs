@@ -20,3 +20,17 @@ assert.equal(parseBike({ distance: 20, minutes: 30, speed: 10 }).error !== undef
 assert.equal(parseBike({ distance: 0, minutes: 0, speed: 10 }).error !== undefined, true);
 assert.equal(formatPace(4 + 59.9 / 60), '5:00');
 console.log('All Flo Fitness regression tests passed.');
+
+const { normalizeBackup } = require('../fitness-utils.js');
+const backup = { logs: [{ id:'id1', type:'fitness', date:'2026-10-05', exerciseId:'bd', title:'Training', sets:[{kg:20,reps:10}], volume:1 }, { id:'id2',type:'bike',date:'2026-10-05',title:'Referenz',speed:32.3 }], draft:{bd:[{kg:20,reps:10}]}, progression:{bd:{markers:2,referenceWeight:20}}, setChecks:{date:'2026-10-05',items:{bd:[true,null,false]}} };
+const normalized=normalizeBackup(backup,['bd']);
+assert.equal(normalized.logs[0].volume,200);
+assert.equal(normalized.logs[1].speed,32.3);
+assert.equal(normalized.setChecks.items.bd[1],false);
+assert.throws(()=>normalizeBackup({...backup,logs:[{...backup.logs[0],exerciseId:'__proto__'}]},['bd']),/unbekannte/);
+assert.throws(()=>normalizeBackup({...backup,draft:JSON.parse('{"__proto__":[{"kg":1,"reps":1}]}')},['bd']),/Entwurfs/);
+assert.throws(()=>normalizeBackup({...backup,logs:[{...backup.logs[0],sets:[{kg:-10,reps:10}]}]},['bd']),/Ungültiges/);
+assert.throws(()=>normalizeBackup({...backup,logs:[{...backup.logs[0],sets:[null]}]},['bd']),/Ungültiges/);
+assert.throws(()=>normalizeBackup({...backup,logs:[{...backup.logs[0],date:'2026-02-31'}]},['bd']),/Datum/);
+assert.throws(()=>normalizeBackup({...backup,progression:{bd:{markers:4}}},['bd']),/markers/);
+console.log('Backup validation tests passed.');

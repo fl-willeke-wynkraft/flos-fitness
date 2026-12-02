@@ -1,36 +1,27 @@
 # Flos Fitness
 
-Private Trainings- und Fitness-App als statische Web-App. Sie läuft ohne Backend direkt im Browser und speichert Trainingsdaten lokal per `localStorage`.
+Statische Fitness-PWA auf GitHub Pages. Training, Satz-Timer, Fortschritt, Laufen und Fahrrad.
 
-## Funktionen
+## Sicherheit und Datenschutz
 
-- Trainingseinheiten mit Datum, Fokus, Übungen, Sätzen, Wiederholungen und Gewicht erfassen
-- Übungskatalog erweitern
-- Wochenstatistik, Trainingsvolumen und Streak anzeigen
-- Verlauf durchsuchen
-- Trainingsdaten als JSON exportieren/importieren
-- Installierbar als einfache PWA auf Smartphone oder Desktop
+- Das Repository und die ausgelieferte Website sind öffentlich. Besucher können ihren eigenen lokalen Trainingsspeicher nutzen; sie haben dadurch keine Schreibrechte im Repository.
+- Die Gerätesperre ist ein lokaler Sichtschutz, keine serverseitige Authentifizierung oder Verschlüsselung des Trainingsspeichers. Die Passphrase wird lokal per PBKDF2-SHA-256 (600.000 Iterationen, zufälliger Salt) geprüft. Keine gemeinsamen Login-Schlüssel im aktuellen Frontend. Historische Commits bleiben bestehen.
+- Trainingseinträge werden im Browser in localStorage gespeichert. Initialwerte und frühere Referenzwerte im Quellcode sind öffentlich. Veröffentliche keine vertraulichen Trainingsdaten oder Anmeldedaten im Repository.
+- Die App enthält keinen Synchronisierungsserver und keine eingebundenen Drittanbieter-Skripte. Andere Seiten desselben Origins können prinzipiell auf denselben Origin-Speicher zugreifen.
+- JSON-Exporte enthalten unverschlüsselte persönliche Daten. Sicher aufbewahren. Import validiert die Struktur und verlangt Bestätigung vor dem Überschreiben.
+- Bei Gerätewechsel oder vor dem Löschen von Browserdaten ein Backup exportieren.
+- Für echte private Zugriffssteuerung braucht die App geschütztes Hosting mit serverseitig überprüfter Authentifizierung.
 
-## Start lokal
+## Lokal starten
 
 ```bash
 python3 -m http.server 8080
 ```
 
-Danach öffnen:
-
-```text
 http://localhost:8080
+
+## Tests
+
+```bash
+node --test tests/*.test.cjs
 ```
-
-## Datenhinweis
-
-Die App speichert deine Trainingsdaten nur lokal im Browser. Wenn du Browserdaten löschst oder ein anderes Gerät nutzt, sind die Daten dort nicht automatisch verfügbar. Nutze den JSON-Export als Backup.
-
-## Nächste Ausbaustufen
-
-1. Trainingspläne mit Kalender
-2. Progression und Zielgewichte pro Übung
-3. Diagramme pro Übung
-4. Cloud-Sync mit Supabase
-5. Login und Multi-Geräte-Sync
