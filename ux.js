@@ -4,6 +4,7 @@
   const DONE_KEY = 'flos-fitness-rest-timer-done-v13';
   const TIMER_SECONDS = 90;
   const CHOICE_KEY = 'flos-fitness-eo-choice-v1';
+  const WORKOUT_KEY = 'flos-fitness-workout-v1';
   const ALTERNATIVE_GROUPS = [
     { key: 'shoulders', primary: 'shoulder', alternative: 'side' },
     { key: 'back', primary: 'row', alternative: 'reverse' },
@@ -44,6 +45,49 @@
         .filter((log) => log?.type === 'fitness' && validDates.has(log.date) && log.exerciseId)
         .map((log) => log.exerciseId)
     );
+  }
+
+  function getWorkoutType() {
+    return localStorage.getItem(WORKOUT_KEY) === 'legs' ? 'legs' : 'upper';
+  }
+
+  function setWorkoutType(type) {
+    const next = type === 'legs' ? 'legs' : 'upper';
+    localStorage.setItem(WORKOUT_KEY, next);
+    applyWorkoutFilter();
+    restoreDoneState();
+    applyChoiceUI();
+    updateWorkoutProgress();
+    scheduleTimerDock();
+  }
+
+  function getVisibleCards() {
+    const workout = getWorkoutType();
+    return $('.exercise-card').filter((card) => card.dataset.workout === workout && isExerciseActive(card.dataset.id));
+  }
+
+  function applyWorkoutFilter() {
+    const workout = getWorkoutType();
+    $('.workout-type-button').forEach((button) => {
+      const active = button.dataset.workoutType === workout;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    $('.exercise-card').forEach((card) => {
+      card.hidden = card.dataset.workout !== workout;
+    });
+    const heading = $('#workoutFocusBar h2');
+    if (heading) heading.textContent = workout === 'legs' ? 'Leg Day' : 'Oberkörper';
+    const sectionHeading = $('#fitnessView .section-heading h2');
+    if (sectionHeading) sectionHeading.textContent = workout === 'legs' ? 'Leg Day' : 'Oberkörper-Training';
+    renumberVisibleCards();
+  }
+
+  function renumberVisibleCards() {
+    getVisibleCards().forEach((card, index) => {
+      const badge = card.querySelector('.exercise-number');
+      if (badge) badge.textContent = String(index + 1).padStart(2, '0');
+    });
   }
 
   function readChoices() {
@@ -253,7 +297,7 @@
   }
 
   function updateWorkoutProgress() {
-    const cards = $$('.exercise-card').filter((card) => isExerciseActive(card.dataset.id));
+    const cards = getVisibleCards();
     const done = cards.filter((card) => card.classList.contains('done')).length;
     const text = $('#workoutProgressText');
     const fill = $('#workoutProgressFill');
@@ -273,7 +317,7 @@
   }
 
   function focusExercise(index) {
-    const cards = $$('.exercise-card');
+    const cards = getVisibleCards();
     if (!cards.length) return;
     const safeIndex = Math.min(Math.max(index, 0), cards.length - 1);
     cards.forEach((card) => card.classList.remove('focus-card'));
@@ -284,9 +328,8 @@
   function focusNextOpenExercise() {
     restoreDoneState();
     applyChoiceUI();
-    const allCards = $$('.exercise-card');
-    const card = allCards.find((entry) => isExerciseActive(entry.dataset.id) && !entry.classList.contains('done'));
-    const index = card ? allCards.indexOf(card) : 0;
+    const cards = getVisibleCards();
+    const index = cards.findIndex((entry) => !entry.classList.contains('done'));
     focusExercise(index >= 0 ? index : 0);
   }
 
@@ -300,6 +343,7 @@
       }
     });
     applyChoiceUI();
+    applyWorkoutFilter();
   }
 
   function interceptTimerClicks() {
@@ -405,7 +449,7 @@
 
   function refreshServiceWorker() {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('service-worker.js?v=17').catch(() => {});
+      navigator.serviceWorker.register('service-worker.js?v=18').catch(() => {});
     }
   }
 
@@ -414,6 +458,7 @@
     document.body.classList.add('ux-v11', 'ux-v13');
     buildWorkoutFocus();
     enhanceCards();
+    applyWorkoutFilter();
     restoreDoneState();
     applyChoiceUI();
     polishCopy();
@@ -429,6 +474,12 @@
 
     document.addEventListener('click', (event) => {
       if (event.target.closest('.mode-card')) setTimeout(syncModeAccessibility, 0);
+
+      const workoutButton = event.target.closest('.workout-type-button');
+      if (workoutButton) {
+        setWorkoutType(workoutButton.dataset.workoutType);
+        toast(workoutButton.dataset.workoutType === 'legs' ? 'Leg Day aktiv.' : 'Oberkörper aktiv.');
+      }
 
       const switcher = event.target.closest('.choice-switch');
       if (switcher) {
@@ -455,6 +506,7 @@
     window.setTimeout(() => {
       buildWorkoutFocus();
       enhanceCards();
+      applyWorkoutFilter();
       restoreDoneState();
       applyChoiceUI();
       polishCopy();
