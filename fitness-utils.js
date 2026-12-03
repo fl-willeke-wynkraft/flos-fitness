@@ -152,14 +152,15 @@
       }
       setChecks={date:date(input.setChecks.date,'Satzstatus-Datum'),items};
     }
-    return {logs,progression,draft,setChecks};
+    return {logs,progression,draft,setChecks,tricepsMachineMigration20261203:input.tricepsMachineMigration20261203===true};
   }
 
   // Primary/alternative pairs are shared by rendering and progress selection.
   const choiceGroups = Object.freeze([
     Object.freeze({key:'shoulders',primary:'shoulder',alternative:'side'}),
     Object.freeze({key:'back',primary:'row',alternative:'reverse'}),
-    Object.freeze({key:'biceps',primary:'biceps',alternative:'cablecurl'})
+    Object.freeze({key:'biceps',primary:'biceps',alternative:'cablecurl'}),
+    Object.freeze({key:'triceps',primary:'triceps',alternative:'triceps-machine'})
   ]);
 
   function groupWorkoutExercises(exercises, legOrder) {
@@ -198,7 +199,66 @@
     return match[3] + "." + match[2] + "." + match[1];
   }
 
-  const utils = Object.freeze({ countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup, choiceGroups, groupWorkoutExercises, formatDateField });
+  // One-time correction requested by the owner: 2026-12-03 was a machine session.
+  // Never infer any additional completed sets or move sessions on other dates.
+  function migrateTricepsMachine20261203(state, cableDefaults) {
+    const date='2026-12-03', cable='triceps', machine='triceps-machine';
+    if (!state || !Array.isArray(state.logs) || state.tricepsMachineMigration20261203===true) return {changed:false,moved:0,conflict:false};
+    const source=state.logs.filter(log=>log?.type==='fitness'&&log.date===date&&log.exerciseId===cable);
+    const destination=state.logs.some(log=>log?.type==='fitness'&&log.date===date&&log.exerciseId===machine);
+    state.tricepsMachineMigration20261203=true;
+    if (!source.length || destination) return {changed:true,moved:0,conflict:source.length>0&&destination};
+    const cloneSets=sets=>Array.isArray(sets)?sets.map(s=>({...s})):[];
+    const validLogs=state.logs.filter(log=>log?.type==='fitness'&&log.exerciseId===cable&&log.date!==date);
+    const latest=validLogs.filter(log=>Array.isArray(log.sets)).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];
+    const volume=log=>Number.isFinite(Number(log?.volume))?Math.max(0,Number(log.volume)):0;
+    const cableProgress=state.progression[cable];
+    const machineProgress=state.progression[machine]||{markers:0,increases:0,confirmedIncreases:0,referenceWeight:27,baseVolume:0,bestVolume:0};
+    for (const log of source) {
+      // A confirmation based on the cable's reference is not a machine weight increase.
+      // Keep that historical information as a note rather than treating it as comparable progression.
+      if(log.confirmedIncrease){
+        const {from,to}=log.confirmedIncrease;
+        const note='Vor der Umbuchung bestätigte Gewichtsänderung (alte Kabelzug-Referenz): '+String(from??'unbekannt')+' → '+String(to)+' kg.';
+        log.note=log.note?String(log.note)+' · '+note:note;
+        delete log.confirmedIncrease;
+      }
+      log.exerciseId=machine;
+      log.title='Trizepsmaschine';
+      // Preserve id, date, all set weights/repetitions, volume and other log data.
+    }
+    const newest=source[0];
+    state.draft[machine]=cloneSets(newest.sets);
+    state.draft[cable]=cloneSets(latest?.sets||cableDefaults);
+    machineProgress.referenceWeight=27;
+    if(!Number(machineProgress.baseVolume))machineProgress.baseVolume=volume(newest);
+    machineProgress.bestVolume=Math.max(Number(machineProgress.bestVolume)||0,...source.map(volume));
+    machineProgress.increases=countActualIncreases(state.logs,machine);
+    state.progression[machine]=machineProgress;
+    if(cableProgress){
+      // Remove only progression changes known to originate on this corrected date.
+      if(cableProgress.lastIncrease?.date===date){
+        const previous=Number(cableProgress.lastIncrease.from);
+        if(Number.isFinite(previous)&&previous>0)cableProgress.referenceWeight=previous;
+        else delete cableProgress.referenceWeight;
+        cableProgress.confirmedIncreases=Math.max(0,(Number(cableProgress.confirmedIncreases)||0)-1);
+        delete cableProgress.lastIncrease;
+        const priorMarkers=Number(newest.markersAtLog);
+        if(Number.isFinite(priorMarkers))cableProgress.markers=Math.min(3,Math.max(0,priorMarkers));
+      }
+      const baseline=Number(cableProgress.baseVolume)||0;
+      cableProgress.bestVolume=Math.max(baseline,...validLogs.map(volume));
+      cableProgress.increases=countActualIncreases(state.logs,cable);
+    }
+    if(state.setChecks?.date===date&&state.setChecks.items){
+      const checks=state.setChecks.items;
+      if(Array.isArray(checks[cable]))checks[machine]=checks[cable].slice();
+      delete checks[cable];
+    }
+    return {changed:true,moved:source.length,conflict:false};
+  }
+
+  const utils = Object.freeze({ countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup, choiceGroups, groupWorkoutExercises, formatDateField, migrateTricepsMachine20261203 });
   root.FlosFitnessUtils = utils;
   if (typeof module !== 'undefined' && module.exports) module.exports = utils;
 })(typeof window !== 'undefined' ? window : globalThis);

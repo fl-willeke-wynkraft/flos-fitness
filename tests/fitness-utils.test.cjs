@@ -41,7 +41,7 @@ const grouped = groupWorkoutExercises(unordered,['legpress','legcurl']);
 assert.equal(JSON.stringify(grouped.map(g=>g.map(e=>e.id))),JSON.stringify([['bd'],['butterfly'],['shoulder','side'],['lat'],['row','reverse'],['biceps','cablecurl'],['triceps'],['abs'],['legpress'],['legcurl']]));
 assert.equal(grouped.flat().length,unordered.length);
 assert.equal(grouped.slice(0,-2).length,8);
-assert.equal(choiceGroups.length,3);
+assert.equal(choiceGroups.length,4);
 assert.equal(JSON.stringify(groupWorkoutExercises([{id:'reverse'}],[])),JSON.stringify([[{id:'reverse'}]]));
 console.log('Exercise pairing regression tests passed.');
 
@@ -54,3 +54,48 @@ assert.equal(formatDateField(''),'Datum wählen');
 assert.equal(formatDateField(null),'Datum wählen');
 assert.equal(formatDateField('02.12.2026'),'Datum wählen');
 console.log('Date display regression tests passed.');
+
+const {migrateTricepsMachine20261203}=require('../fitness-utils.js');
+const cableDefaults=[{kg:32,reps:12},{kg:32,reps:9},{kg:27,reps:10}];
+const migratedState={
+  logs:[
+    {id:'today-triceps',type:'fitness',date:'2026-12-03',exerciseId:'triceps',title:'Trizeps',sets:[{kg:27,reps:12},{kg:27,reps:10}],volume:594,markersAtLog:2,confirmedIncrease:{from:25,to:27,source:'auto'}},
+    {id:'prior-triceps',type:'fitness',date:'2026-12-01',exerciseId:'triceps',title:'Trizeps',sets:[{kg:25,reps:12}],volume:300},
+    {id:'other',type:'fitness',date:'2026-12-03',exerciseId:'bd',title:'Bankdrücken',sets:[{kg:20,reps:10}],volume:200}
+  ],
+  draft:{triceps:[{kg:27,reps:12},{kg:27,reps:10}]},
+  progression:{triceps:{referenceWeight:27,markers:0,confirmedIncreases:1,baseVolume:300,bestVolume:594,lastIncrease:{date:'2026-12-03',from:25,to:27}}},
+  setChecks:{date:'2026-12-03',items:{triceps:[true,true]}}
+};
+const oldSets=JSON.stringify(migratedState.logs[0].sets);
+const moved=migrateTricepsMachine20261203(migratedState,cableDefaults);
+assert.equal(moved.moved,1);
+assert.equal(migratedState.logs.length,3);
+assert.equal(migratedState.logs[0].id,'today-triceps');
+assert.equal(migratedState.logs[0].exerciseId,'triceps-machine');
+assert.equal(migratedState.logs[0].title,'Trizepsmaschine');
+assert.equal(JSON.stringify(migratedState.logs[0].sets),oldSets);
+assert.equal(migratedState.logs[0].volume,594);
+assert.equal(migratedState.logs[1].exerciseId,'triceps');
+assert.equal(migratedState.logs[2].exerciseId,'bd');
+assert.equal(migratedState.progression['triceps-machine'].referenceWeight,27);
+assert.equal(migratedState.progression['triceps-machine'].confirmedIncreases,0);
+assert.equal(migratedState.progression.triceps.referenceWeight,25);
+assert.equal(migratedState.progression.triceps.bestVolume,300);
+assert.equal(migratedState.progression.triceps.confirmedIncreases,0);
+assert.equal(migratedState.logs[0].confirmedIncrease,undefined);
+assert.equal(JSON.stringify(migratedState.setChecks.items['triceps-machine']),JSON.stringify([true,true]));
+assert.equal(migratedState.setChecks.items.triceps,undefined);
+assert.equal(JSON.stringify(migratedState.draft.triceps),JSON.stringify([{kg:25,reps:12}]));
+assert.equal(migrateTricepsMachine20261203(migratedState,cableDefaults).changed,false);
+assert.equal(normalizeBackup(migratedState,['triceps','triceps-machine','bd']).tricepsMachineMigration20261203,true);
+const noLog={logs:[],progression:{},draft:{}};
+assert.equal(migrateTricepsMachine20261203(noLog,cableDefaults).moved,0);
+assert.equal(noLog.logs.length,0);
+assert.equal(noLog.tricepsMachineMigration20261203,true);
+const conflict={logs:[{type:'fitness',date:'2026-12-03',exerciseId:'triceps'},{type:'fitness',date:'2026-12-03',exerciseId:'triceps-machine'}],progression:{},draft:{}};
+assert.equal(migrateTricepsMachine20261203(conflict,cableDefaults).conflict,true);
+assert.equal(conflict.logs[0].exerciseId,'triceps');
+assert.equal(conflict.logs.length,2);
+assert.equal(JSON.stringify(groupWorkoutExercises([{id:'triceps-machine'},{id:'triceps'},{id:'abs'}],[]).map(g=>g.map(e=>e.id))),JSON.stringify([['triceps','triceps-machine'],['abs']]));
+console.log('Triceps alternative and one-time migration tests passed.');

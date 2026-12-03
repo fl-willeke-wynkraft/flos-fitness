@@ -141,6 +141,8 @@
           if (id === 'reverse') title.textContent = 'Reverse Butterfly';
           if (id === 'biceps') title.textContent = 'Bizeps + Stange';
           if (id === 'cablecurl') title.textContent = 'Kabelzug-Bizeps';
+          if (id === 'triceps') title.textContent = 'Trizeps (Kabelzug)';
+          if (id === 'triceps-machine') title.textContent = 'Trizepsmaschine';
         }
 
         let badge = card.querySelector('.choice-badge');
@@ -477,7 +479,7 @@
 
   function refreshServiceWorker() {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('service-worker.js?v=25').catch(() => {});
+      navigator.serviceWorker.register('service-worker.js?v=26').catch(() => {});
     }
   }
 
