@@ -10,8 +10,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Flo Fitness">
   <title>Flos Fitness</title>
-  <link rel="manifest" href="manifest.webmanifest?v=26">
-  <link rel="stylesheet" href="styles.css?v=26">
+  <link rel="manifest" href="manifest.webmanifest?v=27">
+  <link rel="stylesheet" href="styles.css?v=27">
   <style>
     html.auth-locked,body.auth-locked{margin:0;overflow:hidden!important;overscroll-behavior:none!important;max-height:100%;background:#f3f0e8!important}
     body.auth-locked > :not(#loginOverlay):not(script):not(template){display:none!important}
@@ -74,12 +74,35 @@
 
     <section id="runView" class="view"><div class="activity-hero run-hero"><p class="eyebrow">ENDURANCE / 01</p><h2>Laufen<span>.</span></h2><p>Deine nächste Einheit.</p><div class="activity-stat"><span id="runPreview">–</span><small>min/km · Pace</small></div></div><div class="section-heading"><h2>Lauf erfassen</h2></div><form id="runForm" class="log-form"><label class="date-label">Datum<span class="date-field"><span id="runDateDisplay" class="date-value" aria-hidden="true">Datum wählen</span><input id="runDate" type="date" required aria-label="Datum"></span></label><label>Typ<input id="runType" type="text" value="Zone 2"></label><label>Distanz km<input id="runDistance" type="number" step="0.01" inputmode="decimal" placeholder="z. B. 4,1"></label><label>Zeit min<input id="runMinutes" type="number" step="0.1" inputmode="decimal" placeholder="z. B. 34"></label><label>Puls Ø<input id="runPulse" type="number" step="1" inputmode="numeric" placeholder="z. B. 154"></label><label class="full-width">Notiz<input id="runNote" type="text" placeholder="Wie war der Lauf?"></label><button class="primary-button" type="submit">Lauf speichern</button></form></section>
     <section id="bikeView" class="view"><div class="activity-hero bike-hero"><p class="eyebrow">ENDURANCE / 02</p><h2>Rad<span>.</span></h2><p>Deine nächste Ausfahrt.</p><div class="activity-stat"><span id="bikePreview">–</span><small>km/h · Ø Tempo</small></div></div><div class="section-heading"><h2>Fahrt erfassen</h2></div><form id="bikeForm" class="log-form"><label class="date-label">Datum<span class="date-field"><span id="bikeDateDisplay" class="date-value" aria-hidden="true">Datum wählen</span><input id="bikeDate" type="date" required aria-label="Datum"></span></label><label>Ort<input id="bikeType" type="text" value="Gym-Bike"></label><label>Distanz km<input id="bikeDistance" type="number" step="0.01" inputmode="decimal" placeholder="z. B. 20"></label><label>Zeit min<input id="bikeMinutes" type="number" step="0.1" inputmode="decimal" placeholder="z. B. 37"></label><label>Speed km/h<input id="bikeSpeed" type="number" step="0.1" inputmode="decimal" placeholder="z. B. 32,3"></label><label class="full-width">Notiz<input id="bikeNote" type="text" placeholder="Wie war die Fahrt?"></label><button class="primary-button" type="submit">Fahrrad speichern</button></form></section>
-    <section id="historyView" class="view history-panel"><div class="section-heading"><div><p class="eyebrow">Auswertung</p><h2>Verlauf &amp; Fortschritt</h2></div></div><div class="history-metrics">      <article class="metric-card"><span id="trainingCount">0</span><small>Logs gesamt</small></article>
-      <article class="metric-card"><span id="strengthGain">0%</span><small>Volumen +Ø</small></article>
-      <article class="metric-card"><span id="readyToIncrease">0</span><small>Übungen bereit für hoch</small></article>
-</div><div id="insights" class="insight-grid"></div><div class="section-heading history-heading"><h2>Trainingseinträge</h2><span id="historyCount" class="muted"></span></div>
-      <div id="historyFilters" class="history-filters" role="group" aria-label="Verlauf filtern"><button type="button" class="active" data-filter="all" aria-pressed="true">Alle</button><button type="button" class="" data-filter="fitness" aria-pressed="false">Kraft</button><button type="button" class="" data-filter="run" aria-pressed="false">Laufen</button><button type="button" class="" data-filter="bike" aria-pressed="false">Rad</button></div>
-      <div id="logList" class="log-list"></div><button id="historyMore" type="button" class="soft-button" hidden>Weitere Einträge</button>
+    <section id="historyView" class="view history-panel">
+      <div class="history-hero">
+        <div class="history-hero-top"><div><p class="eyebrow">TRAINING / REPORT</p><h2>Dein Fortschritt<span>.</span></h2></div><span id="historyWeekRange" class="history-range"></span></div>
+        <div class="history-week-total"><strong id="historyActiveDays">0</strong><span> / 7 Tage<br><small>Diese Woche aktiv</small></span></div>
+        <div id="historyWeek" class="history-week" role="group" aria-label="Aktivität dieser Kalenderwoche"></div>
+        <div class="history-week-legend"><span><i class="fitness"></i>Kraftvolumen</span><span><i class="run"></i>Laufen</span><span><i class="bike"></i>Rad</span></div>
+        <p id="historyStreak" class="history-streak"></p>
+      </div>
+      <div class="history-week-metrics">
+        <article class="week-volume-card"><div><p class="eyebrow">VOLUMEN · DIESE WOCHE</p><strong id="historyWeekVolume">0 kg</strong><small id="historyVolumeDelta"></small></div><span class="history-volume-icon" aria-hidden="true">↗</span></article>
+        <article class="week-metric"><small>Laufen</small><strong id="historyWeekRun">0 km</strong></article>
+        <article class="week-metric"><small>Radfahren</small><strong id="historyWeekBike">0 km</strong></article>
+        <article class="week-metric increase-metric"><small>Steigerungen</small><strong id="historyWeekIncreases">0</strong></article>
+      </div>
+      <p class="history-footnote">* Vergleich mit den gleichen Wochentagen der Vorwoche. Plan-Referenzen zählen nicht mit.</p>
+      <div class="section-heading history-section-heading"><div><p class="eyebrow">DEINE ENTWICKLUNG</p><h2>Progression</h2></div></div>
+      <article class="history-trend-card">
+        <div class="trend-controls"><label>Übung / Sport<select id="historyExercise"></select></label><label>Kennzahl<select id="historyMetric"></select></label></div>
+        <div class="trend-main"><strong id="historyTrendValue">–</strong><span id="historyTrendDelta"></span></div>
+        <div class="trend-caption">Letzte 8 Trainingstage · pro Trainingstag</div>
+        <div id="historyTrendChart" class="history-trend-chart"></div>
+        <div id="historyTrendMeta" class="trend-meta"></div>
+        <details class="trend-details"><summary>Messwerte ansehen</summary><div id="historyTrendData"></div></details>
+      </article>
+      <article id="historyReady" class="history-ready"></article>
+      <div class="section-heading history-heading history-section-heading"><div><p class="eyebrow">DEINE EINHEITEN</p><h2>Trainingsverlauf</h2></div><span id="historyCount" class="muted"></span></div>
+      <div id="historyFilters" class="history-filters" role="group" aria-label="Sportart filtern"><button type="button" class="active" data-filter="all" aria-pressed="true">Alle</button><button type="button" class="" data-filter="fitness" aria-pressed="false">Kraft</button><button type="button" class="" data-filter="run" aria-pressed="false">Laufen</button><button type="button" class="" data-filter="bike" aria-pressed="false">Rad</button></div>
+      <div id="historyPeriods" class="history-periods" role="group" aria-label="Zeitraum filtern"><button type="button" class="active" data-period="all" aria-pressed="true">Gesamt</button><button type="button" class="" data-period="week" aria-pressed="false">Diese Woche</button><button type="button" class="" data-period="month" aria-pressed="false">Diesen Monat</button></div>
+      <div id="logList" class="log-list"></div><button id="historyMore" type="button" class="soft-button" hidden>Weitere Trainingstage und Einträge</button>
       <details class="backup-panel"><summary>Daten &amp; Backup</summary><p>Deine Daten liegen lokal. Exportiere regelmäßig eine Sicherung.</p><div class="actions"><button id="exportJson" class="soft-button">JSON exportieren</button><label class="soft-button file-button">JSON importieren<input id="importJson" type="file" accept="application/json"></label><button id="resetData" class="danger-button">Trainingsdaten zurücksetzen</button></div></details>
     </section>
     <details class="daily-boost">
@@ -99,10 +122,11 @@
       </div>
     </article></template>
 
-  <script src="auth.js?v=26" defer></script>
-  <script src="fitness-utils.js?v=26" defer></script>
-  <script src="app.js?v=26" defer></script>
-  <script src="fix.js?v=26" defer></script>
-  <script src="ux.js?v=26" defer></script>
+  <script src="auth.js?v=27" defer></script>
+  <script src="fitness-utils.js?v=27" defer></script>
+  <script src="history.js?v=27" defer></script>
+  <script src="app.js?v=27" defer></script>
+  <script src="fix.js?v=27" defer></script>
+  <script src="ux.js?v=27" defer></script>
 </body>
 </html>

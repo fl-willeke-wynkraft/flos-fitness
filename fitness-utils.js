@@ -258,7 +258,112 @@
     return {changed:true,moved:source.length,conflict:false};
   }
 
-  const utils = Object.freeze({ countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup, choiceGroups, groupWorkoutExercises, formatDateField, migrateTricepsMachine20261203 });
+
+  // History calculations never change the stored training records.
+  function historyDateShift(date, days) {
+    if(formatDateField(date)==='Datum wählen')return null;
+    const value=new Date(date+'T00:00:00Z');
+    value.setUTCDate(value.getUTCDate()+days);
+    return value.toISOString().slice(0,10);
+  }
+  function historyWeekStart(date) {
+    if(formatDateField(date)==='Datum wählen')return null;
+    return historyDateShift(date,-((new Date(date+'T00:00:00Z').getUTCDay()+6)%7));
+  }
+  function historyIsReference(log) {
+    return log?.note==='Aus deinem bisherigen Plan übernommen.'||log?.note==='Referenz-Speed aus deinem Plan.';
+  }
+  function historyRecords(logs, asOf) {
+    return (Array.isArray(logs)?logs:[]).filter(log=>log&&['fitness','run','bike'].includes(log.type)&&typeof log.date==='string'&&formatDateField(log.date)!=='Datum wählen'&&(!asOf||log.date<=asOf));
+  }
+  function historySets(log) {
+    return (Array.isArray(log?.sets)?log.sets:[]).filter(s=>s&&Number.isFinite(Number(s.kg))&&Number(s.kg)>=0&&Number.isFinite(Number(s.reps))&&Number(s.reps)>0);
+  }
+  function historyVolume(log) {
+    return historySets(log).reduce((sum,s)=>sum+Number(s.kg)*Number(s.reps),0);
+  }
+  function historyDistance(log) {
+    const distance=positiveNumber(log?.distance);
+    if(distance)return distance;
+    if(log?.type==='bike'&&positiveNumber(log.speed)&&positiveNumber(log.minutes))return Number(log.speed)*Number(log.minutes)/60;
+    return 0;
+  }
+  function historyPace(log) {
+    const distance=historyDistance(log), minutes=positiveNumber(log?.minutes);
+    return distance&&minutes?minutes/distance:positiveNumber(log?.pace);
+  }
+  function historySpeed(log) {
+    const distance=historyDistance(log), minutes=positiveNumber(log?.minutes);
+    return distance&&minutes?60*distance/minutes:positiveNumber(log?.speed);
+  }
+  function historyOverview(logs, asOf) {
+    const actual=historyRecords(logs,asOf).filter(log=>!historyIsReference(log));
+    const start=historyWeekStart(asOf);
+    if(!start)throw Error('Invalid history date');
+    const days=Array.from({length:7},(_,i)=>({date:historyDateShift(start,i),volume:0,types:[]}));
+    const prevStart=historyDateShift(start,-7),prevEnd=historyDateShift(asOf,-7);
+    let volume=0,previousVolume=0,runDistance=0,bikeDistance=0,increases=0;
+    const index=new Map(days.map(d=>[d.date,d]));
+    const allDays=new Set();
+    for(const log of actual) {
+      allDays.add(log.date);
+      if(log.date>=prevStart&&log.date<=prevEnd&&log.type==='fitness')previousVolume+=historyVolume(log);
+      const day=index.get(log.date);
+      if(!day)continue;
+      if(!day.types.includes(log.type))day.types.push(log.type);
+      if(log.type==='fitness'){
+        const v=historyVolume(log);day.volume+=v;volume+=v;
+        if(log.confirmedIncrease)increases++;
+      }else if(log.type==='run')runDistance+=historyDistance(log);
+      else if(log.type==='bike')bikeDistance+=historyDistance(log);
+    }
+    let cursor=allDays.has(asOf)?asOf:historyDateShift(asOf,-1),streak=0;
+    while(allDays.has(cursor)){streak++;cursor=historyDateShift(cursor,-1);}
+    return {start,end:historyDateShift(start,6),days,activeDays:days.filter(d=>d.types.length).length,volume,previousVolume,volumeChange:previousVolume>0?100*(volume-previousVolume)/previousVolume:null,runDistance,bikeDistance,increases,streak,totalDays:allDays.size};
+  }
+  function historyTimeline(logs,{sport='all',period='all',asOf,legIds=[]}={}) {
+    const legs=new Set(legIds);
+    const start=period==='week'?historyWeekStart(asOf):period==='month'?asOf.slice(0,7)+'-01':null;
+    const result=[],groups=new Map();
+    const records=historyRecords(logs).filter(log=>(sport==='all'||sport===log.type)&&(!start||(!historyIsReference(log)&&log.date>=start&&log.date<=asOf))).slice().sort((a,b)=>b.date.localeCompare(a.date));
+    for(const log of records) {
+      const reference=historyIsReference(log);
+      if(log.type==='fitness'&&!reference){
+        const workout=legs.has(log.exerciseId)?'legs':'upper',key=log.date+':'+workout;
+        let group=groups.get(key);
+        if(!group){group={date:log.date,type:'fitness',workout,logs:[]};groups.set(key,group);result.push(group);}
+        group.logs.push(log);
+      }else result.push({date:log.date,type:log.type,reference,logs:[log]});
+    }
+    return result;
+  }
+  function historySeries(logs,id,metric,asOf,limit=8) {
+    const byDate=new Map();
+    for(const log of historyRecords(logs,asOf)){
+      if(historyIsReference(log))continue;
+      let value=0, combine='max';
+      if(id==='run'||id==='bike'){
+        if(log.type!==id)continue;
+        if(metric==='distance'){value=historyDistance(log);combine='sum';}
+        else if(id==='run'&&metric==='pace'){value=historyPace(log);combine='min';}
+        else if(id==='bike'&&metric==='speed')value=historySpeed(log);
+        else continue;
+      }else{
+        if(log.type!=='fitness'||log.exerciseId!==id)continue;
+        const sets=historySets(log);
+        if(metric==='weight')value=sets.reduce((max,s)=>Math.max(max,Number(s.kg)),0);
+        else if(metric==='volume'){value=historyVolume(log);combine='sum';}
+        else if(metric==='reps'){value=sets.reduce((sum,s)=>sum+Number(s.reps),0);combine='sum';}
+        else continue;
+      }
+      if(!Number.isFinite(value)||value<=0)continue;
+      const previous=byDate.get(log.date);
+      byDate.set(log.date,previous===undefined?value:combine==='sum'?previous+value:combine==='min'?Math.min(previous,value):Math.max(previous,value));
+    }
+    return [...byDate].sort(([a],[b])=>a.localeCompare(b)).slice(-limit).map(([date,value])=>({date,value}));
+  }
+
+  const utils = Object.freeze({ countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup, choiceGroups, groupWorkoutExercises, formatDateField, migrateTricepsMachine20261203, historyDateShift, historyWeekStart, historyIsReference, historyRecords, historySets, historyVolume, historyDistance, historyPace, historySpeed, historyOverview, historyTimeline, historySeries });
   root.FlosFitnessUtils = utils;
   if (typeof module !== 'undefined' && module.exports) module.exports = utils;
 })(typeof window !== 'undefined' ? window : globalThis);

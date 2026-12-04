@@ -99,3 +99,58 @@ assert.equal(conflict.logs[0].exerciseId,'triceps');
 assert.equal(conflict.logs.length,2);
 assert.equal(JSON.stringify(groupWorkoutExercises([{id:'triceps-machine'},{id:'triceps'},{id:'abs'}],[]).map(g=>g.map(e=>e.id))),JSON.stringify([['triceps','triceps-machine'],['abs']]));
 console.log('Triceps alternative and one-time migration tests passed.');
+
+const {historyDateShift,historyWeekStart,historyOverview,historyTimeline,historySeries,historyVolume,historyIsReference}=require('../fitness-utils.js');
+const hist=[
+ {id:'a',type:'fitness',date:'2026-12-03',exerciseId:'bd',sets:[{kg:20,reps:10},{kg:22,reps:8}],volume:1},
+ {id:'b',type:'fitness',date:'2026-12-03',exerciseId:'row',sets:[{kg:40,reps:10}],confirmedIncrease:{from:35,to:40}},
+ {id:'c',type:'fitness',date:'2026-12-03',exerciseId:'legpress',sets:[{kg:100,reps:10}]},
+ {id:'d',type:'run',date:'2026-12-02',distance:5,minutes:30},
+ {id:'e',type:'bike',date:'2026-12-01',distance:20,minutes:40},
+ {id:'f',type:'fitness',date:'2026-11-30',exerciseId:'bd',sets:[{kg:20,reps:10}]},
+ {id:'g',type:'fitness',date:'2026-11-26',exerciseId:'bd',sets:[{kg:18,reps:10}]},
+ {id:'h',type:'run',date:'2026-12-04',distance:4,minutes:34,note:'Aus deinem bisherigen Plan übernommen.'},
+ {id:'i',type:'bike',date:'2026-12-03',speed:32.3,note:'Referenz-Speed aus deinem Plan.'},
+ {id:'j',type:'fitness',date:'2026-12-05',exerciseId:'bd',sets:[{kg:100,reps:10}]},
+ {id:'k',type:'run',date:'2026-12-03',distance:4,minutes:20},
+ {id:'l',type:'run',date:'2026-12-03',distance:2,minutes:12},
+ {id:'m',type:'fitness',date:'2026-12-03',exerciseId:'abs',sets:[{kg:0,reps:15},{kg:0,reps:0}]}
+];
+assert.equal(historyDateShift('2026-12-01',-1),'2026-11-30');
+assert.equal(historyWeekStart('2027-01-01'),'2026-12-28');
+assert.equal(historyDateShift('2024-02-28',1),'2024-02-29');
+const immutable=JSON.stringify(hist);
+const week=historyOverview(hist,'2026-12-04');
+assert.equal(week.start,'2026-11-30');
+assert.equal(week.activeDays,4);
+assert.equal(week.streak,4);
+assert.equal(week.volume,1976);
+assert.equal(week.previousVolume,180);
+assert.equal(week.runDistance,11);
+assert.equal(week.bikeDistance,20);
+assert.equal(week.increases,1);
+assert.equal(week.days[4].types.length,0);
+assert.equal(week.days[5].volume,0);
+assert.equal(historyOverview([],'2026-12-04').volumeChange,null);
+assert.equal(historyOverview([],'2026-12-04').streak,0);
+assert.equal(historyIsReference(hist[7]),true);
+assert.equal(historyVolume(hist[0]),376);
+const timeline=historyTimeline(hist,{sport:'fitness',period:'week',asOf:'2026-12-04',legIds:['legpress']});
+assert.equal(timeline.length,3);
+assert.equal(timeline[0].workout,'upper');
+assert.equal(timeline[0].logs.length,3);
+assert.equal(timeline[1].workout,'legs');
+assert.equal(timeline[1].logs.length,1);
+assert.equal(historyTimeline(hist,{sport:'run',period:'week',asOf:'2026-12-04'}).length,3);
+assert.equal(historyTimeline(hist,{sport:'run',period:'all',asOf:'2026-12-04'}).length,4);
+assert.equal(historyTimeline(hist,{sport:'fitness',period:'month',asOf:'2026-12-04',legIds:['legpress']}).length,2);
+assert.equal(JSON.stringify(historySeries(hist,'bd','weight','2026-12-04')),JSON.stringify([{date:'2026-11-26',value:18},{date:'2026-11-30',value:20},{date:'2026-12-03',value:22}]));
+assert.equal(historySeries(hist,'bd','volume','2026-12-04').at(-1).value,376);
+assert.equal(historySeries(hist,'run','pace','2026-12-04').at(-1).value,5);
+assert.equal(historySeries(hist,'run','distance','2026-12-04').at(-1).value,6);
+assert.equal(historySeries(hist,'bike','speed','2026-12-04').at(-1).value,30);
+assert.equal(historySeries(hist,'abs','reps','2026-12-04').at(-1).value,15);
+assert.equal(historySeries(hist,'abs','weight','2026-12-04').length,0);
+assert.equal(historySeries([], 'bd','weight','2026-12-04').length,0);
+assert.equal(JSON.stringify(hist),immutable);
+console.log('History grouping, reference exclusion, period filters and trend tests passed.');

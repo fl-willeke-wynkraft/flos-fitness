@@ -53,8 +53,7 @@
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => Array.from(document.querySelectorAll(selector));
   const els = { installButton: $("#installButton"), modeCards: $$(".mode-card"), views: { fitness: $("#fitnessView"), run: $("#runView"), bike: $("#bikeView"), history: $("#historyView") }, exerciseCards: $("#exerciseCards"), finishWorkout: $("#finishWorkout"), trainingCount: $("#trainingCount"), strengthGain: $("#strengthGain"), readyToIncrease: $("#readyToIncrease"), globalTimer: $("#globalTimer"), globalTimerButton: $("#globalTimerButton"), runForm: $("#runForm"), bikeForm: $("#bikeForm"), insights: $("#insights"), logList: $("#logList"), exportJson: $("#exportJson"), importJson: $("#importJson"), resetData: $("#resetData"), exerciseTemplate: $("#exerciseTemplate"), motivationModal: $("#motivationModal"), motivationImage: $("#motivationImage"), motivationQuote: $("#motivationQuote"), startTraining: $("#startTraining"), dailyBoostImage: $("#dailyBoostImage"), dailyBoostText: $("#dailyBoostText") };
-  let historyFilter = "all";
-  let historyLimit = 25;
+  const historyView = FlosFitnessHistory.mount(()=>state,plan,today,[...LEG_EXERCISE_IDS]);
   init();
   function init() {
     $("#runDate").value = today();
@@ -85,14 +84,7 @@
   function loadState() { try { const raw = localStorage.getItem(STORE_KEY); if (raw) { const stored = JSON.parse(raw); if (stored && Array.isArray(stored.logs) && stored.progression && typeof stored.progression === 'object' && stored.draft && typeof stored.draft === 'object') { const correction=correctTricepsClassification(stored); for (const exercise of plan) { if (!Array.isArray(stored.draft[exercise.id]) || (LEG_EXERCISE_IDS.has(exercise.id) && stored.draft[exercise.id].every(set => Number(set?.kg) === 0) && !stored.logs.some(log => log.type === "fitness" && log.exerciseId === exercise.id))) stored.draft[exercise.id] = exercise.sets.map(set => ({ ...set })); if (!stored.progression[exercise.id]) stored.progression[exercise.id] = { markers: countExclamationMarks(exercise.note), confirmedIncreases: 0, referenceWeight: getPlanReferenceWeight(exercise), baseVolume: getPlannedVolume(exercise), bestVolume: getPlannedVolume(exercise) }; stored.progression[exercise.id].increases = FlosFitnessUtils.countActualIncreases(stored.logs, exercise.id); if (!Number.isFinite(Number(stored.progression[exercise.id].confirmedIncreases))) stored.progression[exercise.id].confirmedIncreases = Number(stored.progression[exercise.id].increases) || 0; if (!Number.isFinite(Number(stored.progression[exercise.id].referenceWeight)) || Number(stored.progression[exercise.id].referenceWeight) <= 0) { const historicWeight = getLatestWorkingWeight(stored.logs, exercise.id); const plannedWeight = getPlanReferenceWeight(exercise); if (historicWeight > 0) stored.progression[exercise.id].referenceWeight = historicWeight; else if (plannedWeight > 0) stored.progression[exercise.id].referenceWeight = plannedWeight; } } if(correction.changed){try{localStorage.setItem(STORE_KEY,JSON.stringify(stored));}catch(error){console.warn("Umbuchung konnte noch nicht dauerhaft gespeichert werden",error);}} return stored; } } } catch (error) { console.warn("State konnte nicht geladen werden", error); } return { logs: seedLogs, tricepsMachineMigration20261203:true, progression: Object.fromEntries(plan.map((exercise) => [exercise.id, { markers: countExclamationMarks(exercise.note), increases: 0, confirmedIncreases: 0, referenceWeight: getPlanReferenceWeight(exercise), baseVolume: getPlannedVolume(exercise), bestVolume: getPlannedVolume(exercise) }])), draft: Object.fromEntries(plan.map((exercise) => [exercise.id, exercise.sets.map((set) => ({ ...set }))])) }; }
   function saveState() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (error) { console.error('Speichern fehlgeschlagen', error); showMessage('Speichern fehlgeschlagen. Bitte Speicherplatz prüfen und Backup exportieren.'); } }
   function bindEvents() { els.modeCards.forEach((card) => card.addEventListener("click", () => switchMode(card.dataset.mode))); els.finishWorkout.addEventListener("click", finishWorkout); els.runForm.addEventListener("submit", saveRun); els.bikeForm.addEventListener("submit", saveBike); els.exportJson.addEventListener("click", exportJson); els.importJson.addEventListener("change", importJson); els.resetData.addEventListener("click", resetData);
-    $("#historyFilters").addEventListener("click",event=>{
-      const button=event.target.closest("[data-filter]");
-      if(!button || !["all","fitness","run","bike"].includes(button.dataset.filter))return;
-      historyFilter=button.dataset.filter;historyLimit=25;
-      $$("#historyFilters button").forEach(b=>{const active=b===button;b.classList.toggle("active",active);b.setAttribute("aria-pressed",String(active));});
-      renderLogs();
-    });
-    $("#historyMore").addEventListener("click",()=>{historyLimit+=25;renderLogs();}); let deferredInstallPrompt = null; window.addEventListener("beforeinstallprompt", (event) => { event.preventDefault(); deferredInstallPrompt = event; els.installButton.hidden = false; }); els.installButton.addEventListener("click", async () => { if (!deferredInstallPrompt) return; deferredInstallPrompt.prompt(); await deferredInstallPrompt.userChoice; deferredInstallPrompt = null; els.installButton.hidden = true; }); }
+    let deferredInstallPrompt = null; window.addEventListener("beforeinstallprompt", (event) => { event.preventDefault(); deferredInstallPrompt = event; els.installButton.hidden = false; }); els.installButton.addEventListener("click", async () => { if (!deferredInstallPrompt) return; deferredInstallPrompt.prompt(); await deferredInstallPrompt.userChoice; deferredInstallPrompt = null; els.installButton.hidden = true; }); }
   function switchMode(mode) {
     if (!els.views[mode]) return;
     const changed = document.body.dataset.mode !== mode;
@@ -104,6 +96,7 @@
     });
     Object.entries(els.views).forEach(([key,view]) => view.classList.toggle("active-view", key === mode));
     if (changed) { document.activeElement?.blur?.(); window.scrollTo({top:0,behavior:"auto"}); }
+    if(mode==="history"){renderDashboard();renderInsights();renderLogs();}
   }
   function render() { renderExercises(); renderDashboard(); renderInsights(); renderLogs(); }
   function setChecks(id) {
@@ -255,39 +248,9 @@
   function finishWorkout() { const workout = localStorage.getItem("flos-fitness-workout-v1") || "upper"; const loggedToday = state.logs.filter((log) => log.type === "fitness" && log.date === today() && (workout === "legs" ? LEG_EXERCISE_IDS.has(log.exerciseId) : !LEG_EXERCISE_IDS.has(log.exerciseId))).length; const label = workout === "legs" ? "Leg Day" : "Oberkörper"; showMessage(loggedToday ? `${label}: ${loggedToday} Übungen für heute gespeichert.` : `Im ${label} noch keine Übung geloggt.`); }
   function saveRun(event) { event.preventDefault(); const parsed = FlosFitnessUtils.parseRun({ distance: $("#runDistance").value, minutes: $("#runMinutes").value, pulse: $("#runPulse").value }); if (parsed.error) { showMessage(parsed.error); return; } state.logs.unshift({ id: cryptoId(), type: "run", date: $("#runDate").value || today(), title: $("#runType").value.trim() || "Laufen", ...parsed, note: $("#runNote").value.trim() }); saveState(); event.target.reset(); $("#runDate").value = today(); syncDateFields(); $("#runType").value = "Zone 2"; render(); document.dispatchEvent(new CustomEvent("fitness:cardio-saved")); showMessage("Lauf gespeichert."); }
   function saveBike(event) { event.preventDefault(); const parsed = FlosFitnessUtils.parseBike({ distance: $("#bikeDistance").value, minutes: $("#bikeMinutes").value, speed: $("#bikeSpeed").value }); if (parsed.error) { showMessage(parsed.error); return; } state.logs.unshift({ id: cryptoId(), type: "bike", date: $("#bikeDate").value || today(), title: $("#bikeType").value.trim() || "Fahrrad", ...parsed, note: $("#bikeNote").value.trim() }); saveState(); event.target.reset(); $("#bikeDate").value = today(); syncDateFields(); $("#bikeType").value = "Gym-Bike"; render(); document.dispatchEvent(new CustomEvent("fitness:cardio-saved")); showMessage("Fahrt gespeichert."); }
-  function renderDashboard() { els.trainingCount.textContent = state.logs.length; const gains = plan.map((exercise) => getStrengthGain(exercise.id)).filter((value) => Number.isFinite(value)); const avgGain = gains.length ? gains.reduce((a, b) => a + b, 0) / gains.length : 0; els.strengthGain.textContent = `${Math.round(avgGain)}%`; els.readyToIncrease.textContent = plan.filter((exercise) => getProgression(exercise.id).markers >= 3).length; }
-  function renderInsights() { const runLogs = state.logs.filter((log) => log.type === "run" && log.distance); const bikeLogs = state.logs.filter((log) => log.type === "bike" && log.speed); const validPaces = runLogs.map(log => Number(log.pace) || (Number(log.distance) > 0 && Number(log.minutes) > 0 ? Number(log.minutes) / Number(log.distance) : 0)).filter(value => Number.isFinite(value) && value > 0); const bestRun = validPaces.length ? Math.min(...validPaces) : null; const bestBike = bikeLogs.length ? Math.max(...bikeLogs.map((log) => log.speed || 0)) : null; const ready = plan.filter((exercise) => getProgression(exercise.id).markers >= 3).map((exercise) => exercise.name); els.insights.innerHTML = `<article class="insight"><strong>Progression</strong><span>${ready.length ? `${ready.join(", ")} sollte erhöht werden.` : "Noch keine Übung hat 3 Hoch-Marker."}</span></article><article class="insight"><strong>Laufen</strong><span>${bestRun ? `Beste Pace: ${formatPace(bestRun)} min/km.` : "Noch keine Laufdaten mit Pace."}</span></article><article class="insight"><strong>Fahrrad</strong><span>${bestBike ? `Bester Speed: ${bestBike.toFixed(1).replace(".", ",")} km/h.` : "Noch keine Bike-Daten mit Speed."}</span></article>`; }
-  function renderLogs() {
-    els.logList.textContent="";
-    const entries=state.logs.filter(log=>log&&typeof log==="object"&&(historyFilter==="all"||log.type===historyFilter)).slice().sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
-    $("#historyCount").textContent=entries.length+" Einträge";
-    $("#historyMore").hidden=entries.length<=historyLimit;
-    if(!entries.length){const empty=document.createElement("p");empty.className="empty-state";empty.textContent="Noch keine Einträge in diesem Bereich.";els.logList.append(empty);return;}
-    let currentDate=null;
-    entries.slice(0,historyLimit).forEach(log=>{
-      if(log.date!==currentDate){
-        currentDate=log.date;
-        const day=document.createElement("h3");day.className="history-date";day.textContent=log.date===today()?"Heute":formatDate(log.date);els.logList.append(day);
-      }
-      if(!log||typeof log!=="object")return;
-      const item=document.createElement("article");item.className="log-item";
-      const header=document.createElement("header"),title=document.createElement("h3"),meta=document.createElement("small"),p=document.createElement("p");
-      title.textContent=String(({bd:"Bankdrücken",lat:"Latzug",shoulder:"Schulterdrücken",side:"Seitheben",biceps:"Bizeps + Stange",cablecurl:"Kabelzug-Bizeps",triceps:"Trizeps (Kabelzug)","triceps-machine":"Trizepsmaschine"})[log.exerciseId]||log.title||"Training");
-      item.dataset.logType=log.type;
-      meta.textContent=labelForType(log.type);
-      let details="";
-      if(log.type==="fitness"){
-        const sets=Array.isArray(log.sets)?log.sets:[];
-        details=sets.filter(s=>s&&typeof s==="object"&&Number(s.reps)>0).map(s=>String(Number(s.kg)||0)+" kg × "+String(Number(s.reps)||0)+" Wdh.").join(" · ")+" · Volumen "+Math.round(Number(log.volume)||0)+" kg";
-        if(plan.some(e=>e.id===log.exerciseId))details+=" · Volumen +"+Math.round(getStrengthGain(log.exerciseId))+"%";
-        if(log.confirmedIncrease)details+=" · ↑ "+formatKg(log.confirmedIncrease.from||0)+" → "+formatKg(log.confirmedIncrease.to)+" kg";
-      }
-      if(log.type==="run")details=(Number(log.distance)||"?")+" km · "+(Number(log.minutes)||"?")+" min · "+(Number(log.pace)>0?formatPace(Number(log.pace))+" min/km":"Pace offen")+(Number(log.pulse)>0?" · Puls Ø "+Number(log.pulse):"");
-      if(log.type==="bike")details=(Number(log.distance)||"?")+" km · "+(Number(log.minutes)||"?")+" min · "+(Number(log.speed)>0?Number(log.speed).toFixed(1).replace(".",",")+" km/h":"Speed offen");
-      p.textContent=details+(log.note?" · "+String(log.note):"");
-      header.append(title,meta);item.append(header,p);els.logList.append(item);
-    });
-  }
+  function renderDashboard() { historyView.renderOverview(); }
+  function renderInsights() { historyView.renderInsights(); }
+  function renderLogs() { historyView.renderLogs(); }
   function getWorkingWeight(sets) {
     if (!Array.isArray(sets)) return 0;
     const valid = sets
@@ -444,5 +407,5 @@
     finally{event.target.value='';}
   }
   function resetData() { if (!confirm("Alle lokalen Daten zurücksetzen?")) return; localStorage.removeItem(STORE_KEY); location.reload(); }
-  function registerServiceWorker() { if ("serviceWorker" in navigator) { navigator.serviceWorker.register("service-worker.js?v=26").catch((error) => console.warn("Service Worker konnte nicht registriert werden.", error)); } }
+  function registerServiceWorker() { if ("serviceWorker" in navigator) { navigator.serviceWorker.register("service-worker.js?v=27").catch((error) => console.warn("Service Worker konnte nicht registriert werden.", error)); } }
 })();
