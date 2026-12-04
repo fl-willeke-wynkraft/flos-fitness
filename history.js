@@ -22,32 +22,49 @@
     const row=add(parent,'div','history-tags');
     labels.forEach(label=>add(row,'span','history-tag',label));
   }
-  function overview(logs,progression,plan,today){
-    const info=U.historyOverview(logs,today);
-    set('historyWeekRange',shortDate(info.start)+' – '+shortDate(info.end));
+  let selectedWeekStart=null,selectedDay=null;
+  function overview(logs,progression,plan,today,legs){
+    const selected=U.historyWeekSelection(logs,today,selectedWeekStart);
+    selectedWeekStart=selected.isCurrent?null:selected.start;
+    if(selectedDay&&(selectedDay<selected.start||selectedDay>selected.asOf))selectedDay=null;
+    const info=U.historyOverview(logs,selected.asOf);
+    const rangeText=shortDate(info.start)+' – '+shortDate(info.end)+' '+info.end.slice(0,4);
+    set('historyWeekRange',rangeText);
+    set('historyWeekLabel',selected.isCurrent?'Diese Woche':'Vergangene Woche');
     set('historyActiveDays',String(info.activeDays));
-    set('historyStreak',info.streak?info.streak+' '+(info.streak===1?'Tag':'Tage')+' in Folge':'Dein nächstes Training zählt.');
+    set('historyActivityLabel',selected.isCurrent?'Diese Woche aktiv':'In dieser Woche aktiv');
+    set('historyStreak',selected.isCurrent?(info.streak?info.streak+' '+(info.streak===1?'Tag':'Tage')+' in Folge':'Dein nächstes Training zählt.'):(info.activeDays?info.activeDays+' aktive '+(info.activeDays===1?'Tag':'Tage')+' in dieser Woche':'Keine erfasste Einheit in dieser Woche'));
+    document.getElementById('historyWeekPrevious').disabled=!selected.canPrevious;
+    document.getElementById('historyWeekNext').disabled=!selected.canNext;
+    document.getElementById('historyWeekCurrent').hidden=selected.isCurrent;
     const week=document.getElementById('historyWeek');
     week.replaceChildren();
-    const maxVolume=Math.max(1,...info.days.map(d=>d.volume));
+    const maxSets=Math.max(1,...info.days.map(d=>d.sets));
     info.days.forEach((day,i)=>{
-      const cell=add(week,'div','week-day'+(day.date===today?' is-today':'')+(day.date>today?' is-future':''));
+      const cell=add(week,'button','week-day'+(day.date===today?' is-today':'')+(day.date>today?' is-future':'')+(day.date===selectedDay?' is-selected':'')+(day.types.length?' has-training':''));
+      cell.type='button';cell.dataset.date=day.date;cell.disabled=day.date>today;
+      cell.setAttribute('aria-pressed',String(day.date===selectedDay));
       const label=['Mo','Di','Mi','Do','Fr','Sa','So'][i];
       const types=day.types.map(t=>({fitness:'Kraft',run:'Laufen',bike:'Rad'})[t]);
-      cell.setAttribute('aria-label',label+' '+shortDate(day.date)+': '+(types.length?types.join(', '):'kein Training')+(day.volume?', '+format(day.volume,'kg',true):''));
-      const track=add(cell,'div','week-bar-track');
-      if(day.volume>0){const bar=add(track,'div','week-bar');bar.style.height=(100*day.volume/maxVolume)+'%';}
-      const dots=add(cell,'div','week-dots');
-      ['fitness','run','bike'].forEach(type=>{const dot=add(dots,'i','week-dot '+type+(day.types.includes(type)?' active':''));dot.setAttribute('aria-hidden','true');});
+      cell.setAttribute('aria-label',label+' '+fullDate(day.date)+': '+(types.length?types.join(', '):'kein Training')+(day.sets?', '+day.sets+' erfasste Kraftsätze':''));
+      const track=add(cell,'span','week-bar-track');
+      if(day.sets>0){
+        const bar=add(track,'span','week-bar');bar.style.height=(100*day.sets/maxSets)+'%';
+      }
+      const dots=add(cell,'span','week-dots');
+      ['fitness','run','bike'].filter(type=>day.types.includes(type)).forEach(type=>{const dot=add(dots,'i','week-dot '+type+' active');dot.setAttribute('aria-hidden','true');});
       add(cell,'span','week-label',label);
+      add(cell,'span','week-date',day.date.slice(8,10)+'.');
     });
-    set('historyWeekVolume',format(info.volume,'kg',true));
-    set('historyVolumeDelta',info.volumeChange===null?'Keine vergleichbare Vorwoche':(info.volumeChange>0?'+':'')+format(info.volumeChange,'%')+' zur Vorwoche*');
+    set('historyWeekSets',format(info.sets,'',true));
+    set('historyVolumeDelta',info.volumeChange===null?'Volumenvergleich ab einer Vorwoche mit Krafttraining':(info.volumeChange>0?'+':'')+format(info.volumeChange,'%')+' Kraftvolumen zur Vorwoche*');
+    set('historySetsDelta',info.previousSets>0?(info.sets-info.previousSets>0?'+':'')+format(info.sets-info.previousSets,'',true)+' Sätze zur Vorwoche':'Erfasste Sätze in dieser Woche');
     set('historyWeekRun',format(info.runDistance,'km'));
     set('historyWeekBike',format(info.bikeDistance,'km'));
     set('historyWeekIncreases',String(info.increases));
     const delta=document.getElementById('historyVolumeDelta');
     delta.classList.toggle('has-delta',info.volumeChange!==null);
+    renderSelectedDay(logs,plan,today,legs);
     const ready=plan.filter(e=>Number(progression?.[e.id]?.markers)>=3);
     const next=document.getElementById('historyReady');
     next.replaceChildren();
@@ -192,9 +209,24 @@
     if(group.reference)add(card,'p','reference-note','Historischer Referenzwert · nicht in Wochenstatistik oder Trend enthalten.');
     return card;
   }
+  function renderSelectedDay(logs,plan,today,legs){
+    const panel=document.getElementById('historyDayDetail');
+    panel.hidden=!selectedDay;
+    if(!selectedDay)return;
+    const groups=U.historyTimeline(logs,{sport:'all',period:'day',day:selectedDay,asOf:today,legIds:legs});
+    set('historyDayTitle',selectedDay===today?'Heute':new Intl.DateTimeFormat('de-DE',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(selectedDay+'T00:00:00Z')));
+    set('historyDaySubtitle',groups.length?groups.length+' '+(groups.length===1?'Trainingsgruppe':'Trainingsgruppen'):'Keine erfasste Einheit');
+    const list=document.getElementById('historyDaySessions');list.replaceChildren();
+    if(!groups.length){
+      add(list,'p','day-empty','An diesem Tag ist kein Training gespeichert.');
+      return;
+    }
+    groups.forEach(group=>list.append(group.type==='fitness'?strengthCard(group,plan):cardioCard(group,plan)));
+  }
   let sport='all',period='all',limit=12;
   function timeline(logs,plan,today,legs){
-    const groups=U.historyTimeline(logs,{sport,period,asOf:today,legIds:legs});
+    const week=U.historyWeekSelection(logs,today,selectedWeekStart);
+    const groups=U.historyTimeline(logs,{sport,period,asOf:today,weekAsOf:week.asOf,legIds:legs});
     set('historyCount',groups.length+' '+(groups.length===1?'Gruppe':'Gruppen'));
     const more=document.getElementById('historyMore');more.hidden=groups.length<=limit;
     const list=document.getElementById('logList');list.replaceChildren();
@@ -213,7 +245,7 @@
   }
   function mount(getState,plan,getToday,legs){
     const data=()=>getState();
-    const renderOverview=()=>overview(data().logs,data().progression,plan,getToday());
+    const renderOverview=()=>overview(data().logs,data().progression,plan,getToday(),legs);
     const renderInsights=()=>renderTrend(data().logs,data().progression,plan,getToday());
     const renderLogs=()=>timeline(data().logs,plan,getToday(),legs);
     function wireFilter(id,attr,valid,update){
@@ -228,6 +260,40 @@
     }
     wireFilter('historyFilters','filter',['all','fitness','run','bike'],v=>{sport=v;});
     wireFilter('historyPeriods','period',['all','week','month'],v=>{period=v;});
+    function updatePeriod(value){
+      period=value;limit=12;
+      document.querySelectorAll('#historyPeriods button').forEach(button=>{
+        const active=button.dataset.period===value;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));
+      });
+    }
+    function navigateWeek(direction){
+      const selection=U.historyWeekSelection(data().logs,getToday(),selectedWeekStart);
+      if(direction<0&&!selection.canPrevious||direction>0&&!selection.canNext)return;
+      selectedWeekStart=direction===0?null:U.historyDateShift(selection.start,7*direction);
+      selectedDay=null;
+      updatePeriod('week');renderOverview();renderLogs();
+    }
+    document.getElementById('historyWeekPrevious').addEventListener('click',()=>navigateWeek(-1));
+    document.getElementById('historyWeekNext').addEventListener('click',()=>navigateWeek(1));
+    document.getElementById('historyWeekCurrent').addEventListener('click',()=>navigateWeek(0));
+    const calendar=document.getElementById('historyWeek');
+    function updateDaySelection(){
+      calendar.querySelectorAll('[data-date]').forEach(button=>{
+        const active=button.dataset.date===selectedDay;
+        button.classList.toggle('is-selected',active);button.setAttribute('aria-pressed',String(active));
+      });
+      renderSelectedDay(data().logs,plan,getToday(),legs);
+    }
+    calendar.addEventListener('click',event=>{
+      const button=event.target.closest('button[data-date]');
+      if(!button||button.disabled)return;
+      selectedDay=selectedDay===button.dataset.date?null:button.dataset.date;
+      updateDaySelection();
+    });
+    document.getElementById('historyDayClose').addEventListener('click',()=>{
+      const previous=selectedDay;selectedDay=null;updateDaySelection();
+      Array.from(calendar.querySelectorAll('[data-date]')).find(button=>button.dataset.date===previous)?.focus({preventScroll:true});
+    });
     document.getElementById('historyMore').addEventListener('click',()=>{limit+=12;renderLogs();});
     document.getElementById('historyExercise').addEventListener('change',()=>{chartMetric='';renderInsights();});
     document.getElementById('historyMetric').addEventListener('change',event=>{chartMetric=event.target.value;renderInsights();});

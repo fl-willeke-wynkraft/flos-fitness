@@ -300,32 +300,48 @@
     const actual=historyRecords(logs,asOf).filter(log=>!historyIsReference(log));
     const start=historyWeekStart(asOf);
     if(!start)throw Error('Invalid history date');
-    const days=Array.from({length:7},(_,i)=>({date:historyDateShift(start,i),volume:0,types:[]}));
+    const days=Array.from({length:7},(_,i)=>({date:historyDateShift(start,i),volume:0,sets:0,types:[]}));
     const prevStart=historyDateShift(start,-7),prevEnd=historyDateShift(asOf,-7);
-    let volume=0,previousVolume=0,runDistance=0,bikeDistance=0,increases=0;
+    let volume=0,previousVolume=0,sets=0,previousSets=0,runDistance=0,bikeDistance=0,increases=0;
     const index=new Map(days.map(d=>[d.date,d]));
     const allDays=new Set();
     for(const log of actual) {
       allDays.add(log.date);
-      if(log.date>=prevStart&&log.date<=prevEnd&&log.type==='fitness')previousVolume+=historyVolume(log);
+      if(log.date>=prevStart&&log.date<=prevEnd&&log.type==='fitness'){
+        previousVolume+=historyVolume(log);previousSets+=historySets(log).length;
+      }
       const day=index.get(log.date);
       if(!day)continue;
       if(!day.types.includes(log.type))day.types.push(log.type);
       if(log.type==='fitness'){
-        const v=historyVolume(log);day.volume+=v;volume+=v;
+        const v=historyVolume(log),count=historySets(log).length;
+        day.volume+=v;volume+=v;day.sets+=count;sets+=count;
         if(log.confirmedIncrease)increases++;
       }else if(log.type==='run')runDistance+=historyDistance(log);
       else if(log.type==='bike')bikeDistance+=historyDistance(log);
     }
     let cursor=allDays.has(asOf)?asOf:historyDateShift(asOf,-1),streak=0;
     while(allDays.has(cursor)){streak++;cursor=historyDateShift(cursor,-1);}
-    return {start,end:historyDateShift(start,6),days,activeDays:days.filter(d=>d.types.length).length,volume,previousVolume,volumeChange:previousVolume>0?100*(volume-previousVolume)/previousVolume:null,runDistance,bikeDistance,increases,streak,totalDays:allDays.size};
+    return {start,end:historyDateShift(start,6),days,activeDays:days.filter(d=>d.types.length).length,sets,previousSets,volume,previousVolume,volumeChange:previousVolume>0?100*(volume-previousVolume)/previousVolume:null,runDistance,bikeDistance,increases,streak,totalDays:allDays.size};
   }
-  function historyTimeline(logs,{sport='all',period='all',asOf,legIds=[]}={}) {
+  function historyWeekSelection(logs,today,requestedStart=null) {
+    const current=historyWeekStart(today);
+    if(!current)throw Error('Invalid history date');
+    const actual=historyRecords(logs,today).filter(log=>!historyIsReference(log));
+    const earliest=actual.reduce((first,log)=>log.date<first?log.date:first,today);
+    const first=historyWeekStart(earliest);
+    const requested=historyWeekStart(requestedStart)||current;
+    const start=requested<first?first:requested>current?current:requested;
+    const end=historyDateShift(start,6);
+    return {start,end,asOf:end<today?end:today,current,first,isCurrent:start===current,canPrevious:start>first,canNext:start<current};
+  }
+  function historyTimeline(logs,{sport='all',period='all',asOf,legIds=[],weekAsOf,day}={}) {
     const legs=new Set(legIds);
-    const start=period==='week'?historyWeekStart(asOf):period==='month'?asOf.slice(0,7)+'-01':null;
+    const cutoff=period==='week'?(weekAsOf||asOf):asOf;
+    const start=period==='week'?historyWeekStart(cutoff):period==='month'?asOf.slice(0,7)+'-01':period==='day'?day:null;
+    const end=period==='day'?day:cutoff;
     const result=[],groups=new Map();
-    const records=historyRecords(logs).filter(log=>(sport==='all'||sport===log.type)&&(!start||(!historyIsReference(log)&&log.date>=start&&log.date<=asOf))).slice().sort((a,b)=>b.date.localeCompare(a.date));
+    const records=historyRecords(logs).filter(log=>(sport==='all'||sport===log.type)&&(!start||(!historyIsReference(log)&&log.date>=start&&log.date<=end))).slice().sort((a,b)=>b.date.localeCompare(a.date));
     for(const log of records) {
       const reference=historyIsReference(log);
       if(log.type==='fitness'&&!reference){
@@ -363,7 +379,7 @@
     return [...byDate].sort(([a],[b])=>a.localeCompare(b)).slice(-limit).map(([date,value])=>({date,value}));
   }
 
-  const utils = Object.freeze({ countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup, choiceGroups, groupWorkoutExercises, formatDateField, migrateTricepsMachine20261203, historyDateShift, historyWeekStart, historyIsReference, historyRecords, historySets, historyVolume, historyDistance, historyPace, historySpeed, historyOverview, historyTimeline, historySeries });
+  const utils = Object.freeze({ countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup, choiceGroups, groupWorkoutExercises, formatDateField, migrateTricepsMachine20261203, historyDateShift, historyWeekStart, historyIsReference, historyRecords, historySets, historyVolume, historyDistance, historyPace, historySpeed, historyOverview, historyWeekSelection, historyTimeline, historySeries });
   root.FlosFitnessUtils = utils;
   if (typeof module !== 'undefined' && module.exports) module.exports = utils;
 })(typeof window !== 'undefined' ? window : globalThis);
