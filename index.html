@@ -10,8 +10,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Flo Fitness">
   <title>Flos Fitness</title>
-  <link rel="manifest" href="manifest.webmanifest?v=28">
-  <link rel="stylesheet" href="styles.css?v=28">
+  <link rel="manifest" href="manifest.webmanifest?v=29">
+  <link rel="stylesheet" href="styles.css?v=29">
   <style>
     html.auth-locked,body.auth-locked{margin:0;overflow:hidden!important;overscroll-behavior:none!important;max-height:100%;background:#f3f0e8!important}
     body.auth-locked > :not(#loginOverlay):not(script):not(template){display:none!important}
@@ -96,12 +96,25 @@
         <div id="historyDaySessions" class="day-sessions"></div>
       </section>
       <div class="history-week-metrics">
-        <article class="week-volume-card"><div><p class="eyebrow">KRAFTTRAINING · TRAININGSUMFANG</p><div class="week-set-score"><strong id="historyWeekSets">0</strong><span> Sätze</span></div><small id="historySetsDelta"></small><small id="historyVolumeDelta"></small></div><span class="history-volume-icon" aria-hidden="true">↗</span></article>
+
+        <article id="historyVolumeCard" class="week-volume-card volume-report" data-direction="unavailable">
+          <div class="volume-report-heading"><p class="eyebrow">KRAFTVOLUMEN · WOCHENVERGLEICH</p></div>
+          <div class="volume-report-score"><strong id="historyVolumeDelta">–</strong><span id="historyVolumeDirection" class="volume-direction" aria-hidden="true">–</span></div>
+          <p id="historyVolumeContext" class="volume-context"></p>
+          <div id="historyVolumeBars" class="volume-comparison-bars" role="img" aria-label="Kraftvolumen im Wochenvergleich" hidden>
+            <div class="volume-bar-row"><span>Gewählte Woche</span><div class="volume-bar-track"><i id="historyVolumeCurrentBar" class="current"></i></div></div>
+            <div class="volume-bar-row"><span>Vorwoche</span><div class="volume-bar-track"><i id="historyVolumePreviousBar" class="previous"></i></div></div>
+          </div>
+          <div class="volume-report-details">
+            <div class="volume-detail-row"><div><span>Kraftsätze</span><small id="historySetsDelta"></small></div><strong id="historyWeekSets">0</strong></div>
+            <div class="volume-detail-row"><div><span>Trainingsvolumen</span><small id="historyPreviousVolume"></small></div><strong id="historyWeekVolume">0 kg</strong></div>
+          </div>
+        </article>
         <article class="week-metric"><small>Laufen</small><strong id="historyWeekRun">0 km</strong></article>
         <article class="week-metric"><small>Radfahren</small><strong id="historyWeekBike">0 km</strong></article>
         <article class="week-metric increase-metric"><small>Steigerungen</small><strong id="historyWeekIncreases">0</strong></article>
       </div>
-      <p class="history-footnote">* Kraftvolumen = Gewicht × Wiederholungen, relativ zur vergleichbaren Vorwoche. Es misst Trainingsumfang, nicht Kraftzuwachs. Plan-Referenzen zählen nicht mit.</p>
+      <p class="history-footnote">Kraftvolumen = Summe aus Gewicht × Wiederholungen je Satz. Verglichen werden dieselben Wochentage. Die Kennzahl zeigt Trainingsumfang, nicht Kraftzuwachs. Plan-Referenzen zählen nicht mit.</p>
       <div class="section-heading history-section-heading"><div><p class="eyebrow">DEINE ENTWICKLUNG</p><h2>Progression</h2></div></div>
       <article class="history-trend-card">
         <div class="trend-controls"><label>Übung / Sport<select id="historyExercise"></select></label><label>Kennzahl<select id="historyMetric"></select></label></div>
@@ -135,11 +148,11 @@
       </div>
     </article></template>
 
-  <script src="auth.js?v=28" defer></script>
-  <script src="fitness-utils.js?v=28" defer></script>
-  <script src="history.js?v=28" defer></script>
-  <script src="app.js?v=28" defer></script>
-  <script src="fix.js?v=28" defer></script>
-  <script src="ux.js?v=28" defer></script>
+  <script src="auth.js?v=29" defer></script>
+  <script src="fitness-utils.js?v=29" defer></script>
+  <script src="history.js?v=29" defer></script>
+  <script src="app.js?v=29" defer></script>
+  <script src="fix.js?v=29" defer></script>
+  <script src="ux.js?v=29" defer></script>
 </body>
 </html>

@@ -324,6 +324,19 @@
     while(allDays.has(cursor)){streak++;cursor=historyDateShift(cursor,-1);}
     return {start,end:historyDateShift(start,6),days,activeDays:days.filter(d=>d.types.length).length,sets,previousSets,volume,previousVolume,volumeChange:previousVolume>0?100*(volume-previousVolume)/previousVolume:null,runDistance,bikeDistance,increases,streak,totalDays:allDays.size};
   }
+  // A relative workload comparison, not a measure of strength gain.
+  function historyVolumeComparison(overview) {
+    const current=Math.max(0,Number(overview?.volume)||0);
+    const previous=Math.max(0,Number(overview?.previousVolume)||0);
+    const maximum=Math.max(current,previous,1);
+    const hasBaseline=previous>0;
+    const percent=hasBaseline?Math.round((current-previous)/previous*1000)/10:null;
+    return {
+      current,previous,percent,
+      direction:percent===null?'unavailable':percent>0?'up':percent<0?'down':'equal',
+      currentWidth:100*current/maximum,previousWidth:100*previous/maximum
+    };
+  }
   function historyWeekSelection(logs,today,requestedStart=null) {
     const current=historyWeekStart(today);
     if(!current)throw Error('Invalid history date');
@@ -379,7 +392,7 @@
     return [...byDate].sort(([a],[b])=>a.localeCompare(b)).slice(-limit).map(([date,value])=>({date,value}));
   }
 
-  const utils = Object.freeze({ countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup, choiceGroups, groupWorkoutExercises, formatDateField, migrateTricepsMachine20261203, historyDateShift, historyWeekStart, historyIsReference, historyRecords, historySets, historyVolume, historyDistance, historyPace, historySpeed, historyOverview, historyWeekSelection, historyTimeline, historySeries });
+  const utils = Object.freeze({ countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup, choiceGroups, groupWorkoutExercises, formatDateField, migrateTricepsMachine20261203, historyDateShift, historyWeekStart, historyIsReference, historyRecords, historySets, historyVolume, historyDistance, historyPace, historySpeed, historyOverview, historyVolumeComparison, historyWeekSelection, historyTimeline, historySeries });
   root.FlosFitnessUtils = utils;
   if (typeof module !== 'undefined' && module.exports) module.exports = utils;
 })(typeof window !== 'undefined' ? window : globalThis);
