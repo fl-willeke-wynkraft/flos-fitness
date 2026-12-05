@@ -3,6 +3,7 @@
   const U=window.FlosFitnessUtils;
   const number=new Intl.NumberFormat('de-DE',{maximumFractionDigits:1});
   const integer=new Intl.NumberFormat('de-DE',{maximumFractionDigits:0});
+  const preciseKg=n=>new Intl.NumberFormat('de-DE',{maximumFractionDigits:12,useGrouping:false}).format(n)+' kg';
   const format=(n,unit='',round=false)=>(round?integer:number).format(n)+(unit?' '+unit:'');
   const shortDate=date=>date.slice(8,10)+'.'+date.slice(5,7)+'.';
   const fullDate=date=>U.formatDateField(date);
@@ -92,7 +93,8 @@
   const metricsFor=id=>id==='run'?[['pace','Beste Pace'],['distance','Distanz']]:id==='bike'?[['speed','Bestes Ø-Tempo'],['distance','Distanz']]:id==='abs'?[['reps','Wiederholungen'],['volume','Trainingsvolumen'],['weight','Höchstes Satzgewicht']]:[['weight','Höchstes Satzgewicht'],['volume','Trainingsvolumen'],['reps','Wiederholungen']];
   function formatMetric(value,metric){
     if(metric==='pace')return U.formatPace(value)+' min/km';
-    return format(value,({weight:'kg',volume:'kg',reps:'Wdh.',speed:'km/h',distance:'km'})[metric],metric==='volume'||metric==='reps');
+    if(metric==='weight')return preciseKg(value);
+    return format(value,({weight:'kg',volume:'kg',reps:'Wdh.',speed:'km/h',distance:'km',pulse:'bpm'})[metric],metric==='volume'||metric==='reps');
   }
   function svgNode(tag,attrs={}){
     const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -162,10 +164,10 @@
     if(chartId!=='run'&&chartId!=='bike'){
       const p=progression?.[chartId]||{};
       const reference=Number(p.referenceWeight)||0;
-      if(reference>0)add(meta,'span','',format(reference,'kg')+' Referenz');
+      if(reference>0)add(meta,'span','',preciseKg(reference)+' Referenz');
       add(meta,'span','',Math.min(3,Math.max(0,Number(p.markers)||0))+'/3 Hoch');
       add(meta,'span','',(Number(p.confirmedIncreases)||0)+' bestätigte Steigerungen');
-      if(p.lastIncrease?.date&&Number(p.lastIncrease.to)>0)add(meta,'span','', 'Zuletzt erhöht: '+fullDate(p.lastIncrease.date)+' auf '+format(Number(p.lastIncrease.to),'kg'));
+      if(p.lastIncrease?.date&&Number(p.lastIncrease.to)>0)add(meta,'span','', 'Zuletzt erhöht: '+fullDate(p.lastIncrease.date)+' auf '+preciseKg(Number(p.lastIncrease.to)));
     }else add(meta,'span','','Je Trainingstag: '+(chartMetric==='distance'?'Gesamtdistanz':chartId==='run'?'schnellste erfasste Pace':'höchstes erfasstes Ø-Tempo'));
     chart(document.getElementById('historyTrendChart'),points,chartMetric);
     const list=document.getElementById('historyTrendData');list.replaceChildren();
@@ -199,8 +201,8 @@
       add(heading,'strong','',exerciseName(log.exerciseId,plan,log.title));
       add(heading,'span','',format(U.historyVolume(log),'kg',true));
       const sets=U.historySets(log);
-      const line=add(entry,'p','session-set-values',sets.length?sets.map(s=>(Number(s.kg)>0?format(Number(s.kg),'kg')+' × ':'')+format(Number(s.reps),'Wdh.',true)).join(' · '):'Keine vollständigen Satzwerte');
-      if(log.confirmedIncrease)add(entry,'p','session-increase','↑ '+format(Number(log.confirmedIncrease.from)||0,'kg')+' → '+format(Number(log.confirmedIncrease.to)||0,'kg'));
+      const line=add(entry,'p','session-set-values',sets.length?sets.map(s=>(Number(s.kg)>0?preciseKg(Number(s.kg))+' × ':'')+format(Number(s.reps),'Wdh.',true)).join(' · '):'Keine vollständigen Satzwerte');
+      if(log.confirmedIncrease)add(entry,'p','session-increase','↑ '+preciseKg(Number(log.confirmedIncrease.from)||0)+' → '+preciseKg(Number(log.confirmedIncrease.to)||0));
       if(log.note)add(entry,'p','session-note',log.note);
     });
     return card;
@@ -264,6 +266,7 @@
   const milestones=[10,25,50,100,150,200,300,365,500,750,1000,1500,2000];
   function recordValue(record){
     if(record.metric==='pace')return U.formatPace(record.value)+' min/km';
+    if(record.metric==='weight')return preciseKg(record.value);
     return format(record.value,record.unit,record.metric==='volume'||record.metric==='reps');
   }
   function recordTitle(record,plan){
@@ -378,9 +381,71 @@
     renderHeatDetail(logs,plan,today,legs);
   }
 
+
+  let muscleDays=7,enduranceSport='run';
+  function renderMuscles(logs,plan,today){
+    const balance=U.muscleBalance(logs,today,muscleDays);
+    set('muscleRange',shortDate(balance.start)+' – '+shortDate(balance.end));
+    set('muscleTotal',format(balance.total,'',true));set('muscleDays',balance.activeDays+' Krafttrainingstage');
+    const list=document.getElementById('muscleBars');list.replaceChildren();
+    const maximum=Math.max(1,...balance.groups.map(g=>g.sets));
+    for(const group of balance.groups){
+      const row=add(list,'details','muscle-row'+(group.sets?' active':''));
+      const summary=add(row,'summary','muscle-summary');add(summary,'span','muscle-name',group.label);
+      const fill=add(add(summary,'span','muscle-track'),'i','muscle-fill');fill.style.width=100*group.sets/maximum+'%';
+      add(summary,'strong','muscle-value',String(group.sets));
+      add(summary,'span','muscle-caret','').setAttribute('aria-hidden','true');
+      const detail=add(row,'div','muscle-detail');
+      group.exercises.filter(e=>e.sets>0).forEach(e=>{
+        const item=add(detail,'div','muscle-exercise');add(item,'span','',exerciseName(e.id,plan));add(item,'strong','',e.sets+' Sätze');
+      });
+      if(!group.sets)add(detail,'p','muscle-empty','Keine direkt zugeordneten Sätze im Zeitraum.');
+    }
+    if(balance.unassigned)add(list,'p','history-footnote',balance.unassigned+' Sätze ohne Muskelgruppen-Zuordnung.');
+  }
+  function enduranceDelta(value,metric){
+    if(value===null||value===undefined)return 'Noch kein vergleichbarer früherer Trainingstag';
+    if(Math.abs(value)<1e-8)return 'Unverändert';
+    const sign=value>0?'+':'−';
+    if(metric==='pace')return sign+Math.round(Math.abs(value)*60)+' Sek./km';
+    return sign+format(Math.abs(value),metric==='pulse'?'bpm':'km/h',metric==='pulse');
+  }
+  function renderEndurance(logs,today){
+    const result=U.enduranceComparison(logs,enduranceSport,today),run=enduranceSport==='run';
+    const body=document.getElementById('enduranceResults');body.replaceChildren();
+    if(!result.latest){add(body,'p','empty-state','Noch keine vollständige '+(run?'Lauf-':'Radfahr-')+'Einheit gespeichert.');return;}
+    const latest=result.latest,previous=result.previous;
+    const heading=add(body,'div','endurance-latest');
+    add(heading,'strong','',latest.title);add(heading,'span','',fullDate(latest.date)+' · '+format(latest.distance,'km')+' · '+format(latest.minutes,'min'));
+    const stats=add(body,'div','endurance-stat-grid'),pace=add(stats,'div','endurance-stat');
+    add(pace,'small','',run?'Ø Pace':'Ø Tempo');
+    add(pace,'strong','',run?U.formatPace(latest.value)+' min/km':format(latest.value,'km/h'));
+    const performance=add(pace,'span','endurance-change',enduranceDelta(result.performanceDelta,run?'pace':'speed'));
+    if(result.performanceDelta!==null&&Math.abs(result.performanceDelta)>1e-8)performance.classList.add((run?result.performanceDelta<0:result.performanceDelta>0)?'improved':'changed');
+    if(run){
+      const pulse=add(stats,'div','endurance-stat');
+      add(pulse,'small','','Ø Puls');add(pulse,'strong','',latest.pulse!==null?format(latest.pulse,'bpm',true):'–');
+      const delta=add(pulse,'span','endurance-change',latest.pulse===null?'Puls nicht erfasst':enduranceDelta(result.pulseDelta,'pulse'));
+      if(result.pulseDelta!==null&&result.pulseDelta<0)delta.classList.add('improved');
+    }
+    if(previous)add(body,'p','endurance-context','Tempo-Vergleich: '+fullDate(previous.date)+' · '+format(previous.distance,'km')+' · '+(run?U.formatPace(previous.value)+' min/km':format(previous.value,'km/h')));
+    if(run&&result.pulsePrevious)add(body,'p','endurance-context','Pulsvergleich: '+fullDate(result.pulsePrevious.date)+' · '+format(result.pulsePrevious.pulse,'bpm',true)+' · '+U.formatPace(result.pulsePrevious.value)+' min/km');
+    const trend=add(body,'div','endurance-trend');add(trend,'h3','',run?'Pace-Verlauf':'Tempo-Verlauf');add(trend,'p','history-footnote','Bis zu 8 vergleichbare Trainingstage');
+    chart(add(trend,'div','history-trend-chart'),result.points,run?'pace':'speed');
+    if(run&&latest.pulse!==null){
+      const pulseTrend=add(body,'div','endurance-trend');add(pulseTrend,'h3','','Puls bei ähnlicher Pace');
+      if(result.pulsePoints.length<2)add(pulseTrend,'p','endurance-context','Für einen Pulsvergleich fehlen noch vergleichbare Läufe mit erfasstem Puls.');
+      else chart(add(pulseTrend,'div','history-trend-chart'),result.pulsePoints,'pulse');
+    }
+    const details=add(body,'details','endurance-detail');add(details,'summary','','Vergleichswerte ansehen');
+    for(const point of result.points.slice().reverse()){
+      const row=add(details,'div','trend-data-row');add(row,'span','',fullDate(point.date)+' · '+format(point.distance,'km'));add(row,'strong','',run?U.formatPace(point.value)+' min/km':format(point.value,'km/h'));
+    }
+  }
+
   function mount(getState,plan,getToday,legs){
     const data=()=>getState();
-    const renderOverview=()=>{overview(data().logs,data().progression,plan,getToday(),legs);renderRecords(data().logs,plan,getToday());renderHeatmap(data().logs,plan,getToday(),legs);};
+    const renderOverview=()=>{overview(data().logs,data().progression,plan,getToday(),legs);renderRecords(data().logs,plan,getToday());renderHeatmap(data().logs,plan,getToday(),legs);renderMuscles(data().logs,plan,getToday());renderEndurance(data().logs,getToday());};
     const renderInsights=()=>renderTrend(data().logs,data().progression,plan,getToday());
     const renderLogs=()=>timeline(data().logs,plan,getToday(),legs);
     function wireFilter(id,attr,valid,update){
@@ -432,6 +497,18 @@
     document.getElementById('historyMore').addEventListener('click',()=>{limit+=12;renderLogs();});
     document.getElementById('historyExercise').addEventListener('change',()=>{chartMetric='';renderInsights();});
     document.getElementById('historyMetric').addEventListener('change',event=>{chartMetric=event.target.value;renderInsights();});
+    document.getElementById('musclePeriods').addEventListener('click',event=>{
+      const b=event.target.closest('button[data-days]');if(!b||!['7','28'].includes(b.dataset.days))return;
+      muscleDays=Number(b.dataset.days);
+      document.querySelectorAll('#musclePeriods button').forEach(button=>{button.classList.toggle('active',button===b);button.setAttribute('aria-pressed',String(button===b));});
+      renderMuscles(data().logs,plan,getToday());
+    });
+    document.getElementById('enduranceSports').addEventListener('click',event=>{
+      const b=event.target.closest('button[data-sport]');if(!b||!['run','bike'].includes(b.dataset.sport))return;
+      enduranceSport=b.dataset.sport;
+      document.querySelectorAll('#enduranceSports button').forEach(button=>{button.classList.toggle('active',button===b);button.setAttribute('aria-pressed',String(button===b));});
+      renderEndurance(data().logs,getToday());
+    });
     function records(){renderRecords(data().logs,plan,getToday());}
     function heat(){renderHeatmap(data().logs,plan,getToday(),legs);}
     document.getElementById('historyRecordFilters').addEventListener('click',event=>{

@@ -643,3 +643,75 @@ body[data-mode="history"]:not(.timer-running):not(.timer-finished){--dock-height
 /* Preserve a usable viewport above the fixed mobile bar when focusing controls. */
 html{scroll-padding-bottom:calc(var(--bottom-nav-height,82px) + 22px + env(safe-area-inset-bottom,0px))}
 #historyView button,#historyView select,#historyView summary{scroll-margin-block:12px}
+
+
+/* v33: direct muscle balance, comparable endurance, completion report. */
+.set-row input[data-training-input]{font-variant-numeric:tabular-nums}
+.set-row input[data-training-input][aria-invalid="true"]{border-color:#b44d3b;outline:1px solid #b44d3b;background:#fff2eb}
+.workout-timing-text{font-size:11px;font-weight:650;color:#405b2e;line-height:1.35}
+.muscle-card,.endurance-panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;min-width:0}
+.muscle-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:7px;margin:12px 0 8px;min-width:0}
+.muscle-heading>div{min-width:0}
+.muscle-heading strong{font-size:32px;font-weight:850;line-height:1;letter-spacing:-.05em}
+.muscle-heading>div>span{font-size:13px;font-weight:750}
+.muscle-heading p{font-size:11px;color:var(--muted);margin-top:5px}
+.muscle-range{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;margin-top:3px}
+.muscle-bars{display:grid;min-width:0}
+.muscle-row+.muscle-row{border-top:1px solid #e8ebe4}
+.muscle-summary{display:grid;grid-template-columns:87px minmax(0,1fr) 25px 9px;align-items:center;gap:7px;min-height:44px;padding:6px 0;cursor:pointer;list-style:none;min-width:0}
+.muscle-summary::-webkit-details-marker{display:none}
+.muscle-summary::marker{content:''}
+.muscle-name{font-size:12px;font-weight:700;overflow-wrap:anywhere;line-height:1.25}
+.muscle-row:not(.active) .muscle-name,.muscle-row:not(.active) .muscle-value{color:var(--muted)}
+.muscle-track{height:9px;display:block;background:var(--soft);border-radius:5px;overflow:hidden}
+.muscle-fill{height:100%;display:block;background:#487b53;border-radius:5px;width:0}
+.muscle-value{text-align:right;font-size:13px;font-weight:800;font-variant-numeric:tabular-nums}
+.muscle-caret{height:6px;width:6px;border-right:1.5px solid #6f826f;border-bottom:1.5px solid #6f826f;transform:rotate(45deg);margin:0 2px 3px 0}
+.muscle-row[open] .muscle-caret{transform:rotate(225deg);margin-bottom:0}
+.muscle-detail{padding:7px 8px 9px;background:#f1f4ec;border-radius:8px;margin:0 0 7px;display:grid;gap:7px}
+.muscle-exercise{display:flex;justify-content:space-between;gap:6px;font-size:11px;line-height:1.35}
+.muscle-exercise span{min-width:0;overflow-wrap:anywhere;color:var(--muted)}
+.muscle-exercise strong{white-space:nowrap;font-weight:750}
+.muscle-empty{font-size:11px;color:var(--muted);line-height:1.4}
+.endurance-latest{display:grid;gap:4px;padding:9px 0 11px;min-width:0}
+.endurance-latest strong{font-size:16px;letter-spacing:-.02em;overflow-wrap:anywhere}
+.endurance-latest span{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.endurance-stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;min-width:0}
+.endurance-stat:only-child{grid-column:1/-1}
+.endurance-stat{display:grid;align-content:start;gap:6px;min-width:0;padding:11px 9px;background:#edf3e6;border-radius:10px}
+.endurance-stat small{font-size:11px;font-weight:700;color:var(--muted)}
+.endurance-stat strong{font-size:clamp(17px,5.6vw,24px);font-weight:850;letter-spacing:-.035em;line-height:1.15;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.endurance-change{font-size:10px;color:var(--muted);line-height:1.35;overflow-wrap:anywhere}
+.endurance-change.improved{color:#24653c;font-weight:750}
+.endurance-change.changed{color:#805e39;font-weight:750}
+.endurance-context{font-size:11px;color:var(--muted);margin:8px 0;line-height:1.4;overflow-wrap:anywhere}
+.endurance-trend{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}
+.endurance-trend h3{font-size:14px;font-weight:800;letter-spacing:-.02em;margin-bottom:5px}
+.endurance-trend .history-trend-chart{margin-top:7px}
+.endurance-detail{margin-top:8px;border-top:1px solid var(--line)}
+.endurance-detail summary{min-height:44px;padding:13px 0 8px;font-size:12px;font-weight:750;color:var(--green);cursor:pointer}
+.workout-report{width:min(440px,calc(100% - 24px));max-width:100%;max-height:min(90dvh,780px);margin:auto;border:0;border-radius:19px;padding:0;background:var(--panel);color:var(--ink);overflow:auto;overscroll-behavior:contain}
+.workout-report::backdrop{background:#101b16b8}
+body.workout-report-open{overflow:hidden}
+.report-hero{background:var(--forest);color:#fff;padding:19px 16px 16px}
+.report-hero .eyebrow{font-size:10px;font-weight:800;letter-spacing:.11em;color:var(--lime);margin-bottom:10px}
+.report-workout{font-size:11px;color:#bed3bc;font-weight:750;line-height:1.3}
+.report-hero h2{font-size:clamp(28px,8vw,36px);font-weight:850;line-height:1.1;letter-spacing:-.055em;margin:8px 0 11px;overflow-wrap:anywhere}
+#reportCompletion{color:#e0e9d8;font-size:13px;font-weight:650}
+.report-progress-track{height:7px;background:#ffffff20;border-radius:5px;overflow:hidden;margin-top:10px}
+.report-progress-track i{height:100%;display:block;background:var(--lime);border-radius:5px;width:0}
+.report-content{padding:13px 13px max(14px,env(safe-area-inset-bottom,0px));min-width:0}
+.report-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.report-metrics article{min-width:0;display:grid;align-content:start;gap:6px;background:#eef2e8;border:1px solid #dfe5da;border-radius:10px;padding:11px 9px}
+.report-metrics article small{font-size:10px;color:var(--muted);font-weight:750}
+.report-metrics article strong{font-size:clamp(17px,5.4vw,25px);line-height:1.15;font-weight:850;letter-spacing:-.035em;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.report-timing-note{font-size:10px;color:var(--muted);line-height:1.35;margin:8px 0 12px}
+.report-comparison{border-radius:10px;background:#e4efce;padding:11px 12px;min-width:0}
+.report-comparison .eyebrow{font-size:9px;font-weight:800;color:#526b49;margin-bottom:6px}
+.report-comparison strong{font-size:16px;line-height:1.25;display:block;color:#26482e;overflow-wrap:anywhere}
+.report-comparison>p:last-child{font-size:11px;color:#526b49;line-height:1.4;margin-top:5px}
+.report-record-section{padding:12px 0 0}
+.report-record-section h3{font-size:14px;font-weight:800}
+.report-record-section ul{padding:4px 0 0 17px;color:var(--muted);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+#reportClose{width:100%;min-height:48px;margin-top:13px}
+@media(max-width:365px){.muscle-card,.endurance-panel{padding:10px}.muscle-summary{grid-template-columns:78px minmax(0,1fr) 23px 7px;gap:5px}.muscle-name{font-size:11px}.muscle-heading strong{font-size:28px}.muscle-heading>div>span{font-size:11px}.endurance-stat{padding:10px 7px}.report-content{padding:11px}.report-metrics article strong{font-size:17px}}

@@ -338,3 +338,68 @@ assert.equal(yr.months[11].bikeDistance,24);
 assert.equal(trainingYear([],2024,'2026-12-05').days.filter(d=>d.inYear).length,366);
 assert.equal(trainingYear([],2026,'2026-12-05').activeDays,0);
 console.log('Coach, record detection and year calendar regression tests passed.');
+
+const {parseTrainingInput,MUSCLE_GROUPS,muscleBalance,workoutDuration,workoutSummary,enduranceComparison}=require('../fitness-utils.js');
+for(const [input,kind,expected] of [['12,25','kg',12.25],['12.25','kg',12.25],[',5','kg',.5],['','kg',0],['12,','kg',null],['12.2.5','kg',null],['-2','kg',null],['1e2','kg',null],['12','reps',12],['12.5','reps',null],['12,5','reps',null],['','reps',0],['100001','kg',null],['10001','reps',null]])assert.equal(parseTrainingInput(input,kind),expected);
+const muscleLogs=[
+ {id:'m1',type:'fitness',date:'2026-12-03',exerciseId:'bd',sets:[{kg:15,reps:10},{kg:0,reps:10},{kg:20,reps:0}]},
+ {id:'m2',type:'fitness',date:'2026-12-04',exerciseId:'reverse',sets:[{kg:10,reps:10}]},
+ {id:'m3',type:'fitness',date:'2026-12-04',exerciseId:'legpress',sets:[{kg:100,reps:10}]},
+ {id:'m4',type:'fitness',date:'2026-11-20',exerciseId:'cablecurl',sets:[{kg:10,reps:10}]},
+ {id:'m5',type:'fitness',date:'2026-12-06',exerciseId:'lat',sets:[{kg:10,reps:10}]},
+ {id:'m6',type:'run',date:'2026-12-03',distance:5,minutes:30}
+];
+const muscleOriginal=JSON.stringify(muscleLogs),mb=muscleBalance(muscleLogs,'2026-12-05',7);
+assert.equal(mb.total,4);assert.equal(mb.start,'2026-11-29');assert.equal(mb.activeDays,2);
+assert.equal(mb.groups.find(g=>g.id==='chest').sets,2);assert.equal(mb.groups.find(g=>g.id==='shoulders').sets,1);
+assert.equal(mb.groups.find(g=>g.id==='back').sets,0);assert.equal(mb.groups.find(g=>g.id==='quads').sets,1);
+assert.equal(muscleBalance(muscleLogs,'2026-12-05',28).total,5);
+assert.equal(muscleBalance(muscleLogs,'2026-12-05',28).groups.find(g=>g.id==='biceps').sets,1);
+assert.equal(muscleBalance([], '2026-12-05').total,0);
+assert.equal(new Set(MUSCLE_GROUPS.flatMap(g=>g.exercises)).size,MUSCLE_GROUPS.flatMap(g=>g.exercises).length);
+assert.equal(JSON.stringify(muscleLogs),muscleOriginal);
+assert.equal(workoutDuration(null),null);assert.equal(workoutDuration({start:1000000}),null);
+assert.equal(workoutDuration({start:1000000,end:1060000}),60000);
+assert.equal(workoutDuration({start:1000000},1060000),60000);
+assert.equal(workoutDuration({start:1000000,end:999999}),null);
+assert.equal(workoutDuration({start:1000000,end:1000000+86400001}),null);
+const reportPlan=['bd','shoulder','side','legpress','abs'].map(id=>({id}));
+const reportLogs=[
+ {type:'fitness',date:'2026-12-03',exerciseId:'bd',sets:[{kg:15,reps:10}]},
+ {type:'fitness',date:'2026-12-03',exerciseId:'side',sets:[{kg:10,reps:10}]},
+ {type:'fitness',date:'2026-12-03',exerciseId:'abs',sets:[{kg:0,reps:10}]},
+ {type:'fitness',date:'2026-12-05',exerciseId:'bd',sets:[{kg:15.25,reps:10}]},
+ {type:'fitness',date:'2026-12-05',exerciseId:'side',sets:[{kg:10,reps:10}]},
+ {type:'fitness',date:'2026-12-05',exerciseId:'abs',sets:[{kg:0,reps:10}]},
+ {type:'fitness',date:'2026-12-05',exerciseId:'legpress',sets:[{kg:100,reps:10}]}
+];
+const report=workoutSummary(reportLogs,reportPlan,['legpress'],'upper','2026-12-05',{start:1000000,end:4600000});
+assert.equal(report.completed,3);assert.equal(report.planned,3);assert.equal(report.sets,3);
+assert.equal(report.volume,1455);assert.equal(report.previousVolume,1450);assert.equal(report.comparable,true);
+assert.equal(report.records.length,2);assert.equal(report.durationMs,3600000);
+assert.equal(workoutSummary(reportLogs.slice(0,4),reportPlan,['legpress'],'upper','2026-12-05').volumeChange,null);
+assert.equal(workoutSummary(reportLogs,reportPlan,['legpress'],'legs','2026-12-05').volume,1000);
+const cardioSamples=[
+ {type:'run',date:'2026-12-05',title:'Zone 2',distance:5,minutes:30,pulse:150},
+ {type:'run',date:'2026-12-04',title:'Intervall',distance:5,minutes:20,pulse:180},
+ {type:'run',date:'2026-12-03',title:'zone 2 ',distance:8,minutes:48,pulse:150},
+ {type:'run',date:'2026-12-02',title:'Zone 2',distance:5,minutes:30.5,pulse:155},
+ {type:'run',date:'2026-12-01',title:'Zone 2',distance:5,minutes:35,pulse:160},
+ {type:'run',date:'2026-11-30',title:'Zone 2',distance:5,minutes:30,pulse:160,note:'Aus deinem bisherigen Plan übernommen.'},
+ {type:'bike',date:'2026-12-05',title:'Gym-Bike',distance:20,minutes:40},
+ {type:'bike',date:'2026-12-03',title:'Gym-Bike',distance:20,minutes:42},
+ {type:'bike',date:'2026-12-04',title:'Outdoor',distance:20,minutes:35}
+];
+const cardioOriginal=JSON.stringify(cardioSamples),endurance=enduranceComparison(cardioSamples,'run','2026-12-05');
+assert.equal(endurance.latest.value,6);assert.equal(endurance.previous.date,'2026-12-02');assert.equal(endurance.points.length,3);
+assert.equal(endurance.pulsePoints.length,2);assert.equal(endurance.pulsePrevious.date,'2026-12-02');assert.equal(endurance.pulseDelta,-5);
+assert.equal(enduranceComparison(cardioSamples,'bike','2026-12-05').previous.date,'2026-12-03');
+assert.equal(enduranceComparison([], 'run','2026-12-05').latest,null);
+assert.equal(enduranceComparison(cardioSamples.slice(0,1),'run','2026-12-05').performanceDelta,null);
+assert.equal(JSON.stringify(cardioSamples),cardioOriginal);
+const timingBackup=normalizeBackup({...backup,workoutTiming:{'2026-12-05:upper':{start:1000000,end:1060000}}},['bd']);
+assert.equal(timingBackup.workoutTiming['2026-12-05:upper'].end,1060000);
+assert.equal(Object.keys(normalizeBackup(backup,['bd']).workoutTiming).length,0);
+assert.throws(()=>normalizeBackup({...backup,workoutTiming:{'2026-12-05:upper':{start:1000000,end:999999}}},['bd']),/Trainingsdauer/);
+assert.throws(()=>normalizeBackup({...backup,workoutTiming:JSON.parse('{"__proto__":{"start":1000000}}')},['bd']),/Trainingszeit/);
+console.log('Decimal input, direct muscle balance, workout summary and comparable endurance regression tests passed.');

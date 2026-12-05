@@ -10,8 +10,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Flo Fitness">
   <title>Flos Fitness</title>
-  <link rel="manifest" href="manifest.webmanifest?v=32">
-  <link rel="stylesheet" href="styles.css?v=32">
+  <link rel="manifest" href="manifest.webmanifest?v=33">
+  <link rel="stylesheet" href="styles.css?v=33">
   <style>
     html.auth-locked,body.auth-locked{margin:0;overflow:hidden!important;overscroll-behavior:none!important;max-height:100%;background:#f3f0e8!important}
     body.auth-locked > :not(#loginOverlay):not(script):not(template){display:none!important}
@@ -125,7 +125,21 @@
         <details class="trend-details"><summary>Messwerte ansehen</summary><div id="historyTrendData"></div></details>
       </article>
 
+
       <article id="historyReady" class="history-ready"></article>
+      <div class="section-heading history-section-heading"><div><p class="eyebrow">MUSCLE BALANCE / DIREKTE SÄTZE</p><h2>Muskelgruppen</h2></div></div>
+      <article class="muscle-card">
+        <div id="musclePeriods" class="record-mode" role="group" aria-label="Zeitraum Muskelgruppen"><button type="button" class="active" data-days="7" aria-pressed="true">7 Tage</button><button type="button" data-days="28" aria-pressed="false">28 Tage</button></div>
+        <div class="muscle-heading"><div><strong id="muscleTotal">0</strong><span> erfasste Sätze</span><p id="muscleDays"></p></div><span id="muscleRange" class="muscle-range"></span></div>
+        <div id="muscleBars" class="muscle-bars"></div>
+        <p class="history-footnote">Jeder Satz zählt einmal zur primär trainierten Muskelgruppe. Indirekte Belastung wird nicht mitgezählt. Tippe auf eine Muskelgruppe für die Übungen.</p>
+      </article>
+      <div class="section-heading history-section-heading"><div><p class="eyebrow">ENDURANCE / ENTWICKLUNG</p><h2>Deine Ausdauer</h2></div></div>
+      <article class="endurance-panel" id="endurancePanel">
+        <div id="enduranceSports" class="record-mode" role="group" aria-label="Ausdauersport auswählen"><button type="button" class="active" data-sport="run" aria-pressed="true">Laufen</button><button type="button" data-sport="bike" aria-pressed="false">Radfahren</button></div>
+        <div id="enduranceResults"></div>
+        <p class="history-footnote">Vergleich gleicher Aktivitätstypen mit maximal 15 % Distanzabweichung. Puls nur bei zusätzlich ähnlicher Pace (max. 5 % Abweichung). Strecke, Wetter und Ermüdung können die Werte beeinflussen.</p>
+      </article>
       <div class="section-heading history-section-heading"><div><p class="eyebrow">MILESTONES / BESTLEISTUNGEN</p><h2>Deine Rekorde</h2></div><span id="historyRecordCount" class="muted"></span></div>
       <article class="milestone-card">
         <p class="eyebrow">TRAININGSTAGE GESAMT</p><div class="milestone-score"><strong id="historyMilestoneDays">0</strong><span> Tage aktiv</span></div>
@@ -160,6 +174,17 @@
     <nav class="mode-grid bottom-nav" aria-label="Trainingsbereich"><button type="button" class="mode-card active" data-mode="fitness" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 5-2 2 3 3-3 3 2 2 3-3 3 3 3-3-3-3 3-3-2-2-3 3-3-3Z"/><path d="m15 12 5 5m-2-7 4 4m-8 4 4 4"/></svg><strong>Fitness</strong></button><button type="button" class="mode-card" data-mode="run" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="16" cy="4" r="2"/><path d="m12 8 4 4 4 1M9 10l3-2-4 8-5 3m9-7 3 5-1 5"/></svg><strong>Laufen</strong></button><button type="button" class="mode-card" data-mode="bike" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="17.5" r="4"/><circle cx="18.5" cy="17.5" r="4"/><path d="m5.5 17.5 4-9 5 9h4l-3.5-12h3M8 8h4"/></svg><strong>Rad</strong></button><button type="button" class="mode-card" data-mode="history" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V4m0 16h16M8 15v-3m5 3V8m5 7V5"/></svg><strong>Verlauf</strong></button></nav>
   </main>
 
+
+  <dialog id="workoutReport" class="workout-report" aria-labelledby="reportTitle">
+    <div class="report-hero"><p class="eyebrow">WORKOUT / REPORT</p><p id="reportWorkout" class="report-workout"></p><h2 id="reportTitle">Dein Training.</h2><p id="reportCompletion"></p><div class="report-progress-track"><i id="reportProgress"></i></div></div>
+    <div class="report-content">
+      <div class="report-metrics"><article><small>Trainingsdauer</small><strong id="reportDuration">Nicht erfasst</strong></article><article><small>Kraftsätze</small><strong id="reportSets">0</strong></article><article><small>Volumen</small><strong id="reportVolume">0 kg</strong></article><article><small>Neue Rekorde</small><strong id="reportRecords">0</strong></article></div>
+      <p class="report-timing-note" id="reportTimingNote"></p>
+      <article class="report-comparison"><p class="eyebrow">VERGLEICH</p><strong id="reportComparison"></strong><p id="reportPrevious"></p></article>
+      <section id="reportRecordSection" class="report-record-section" hidden><h3>Deine neuen Bestleistungen</h3><ul id="reportRecordList"></ul></section>
+      <button id="reportClose" type="button" class="primary-button">Fertig</button>
+    </div>
+  </dialog>
   <template id="exerciseTemplate"><article class="exercise-card is-collapsed">
       <div class="exercise-head"><span class="exercise-image" aria-hidden="true"></span><button type="button" class="exercise-toggle" aria-expanded="false"><span class="exercise-title"><span class="exercise-name"></span><span class="exercise-meta"></span></span><span class="exercise-status"></span><span class="exercise-chevron" aria-hidden="true"></span></button></div>
       <div class="exercise-detail">
@@ -169,11 +194,11 @@
       </div>
     </article></template>
 
-  <script src="auth.js?v=32" defer></script>
-  <script src="fitness-utils.js?v=32" defer></script>
-  <script src="history.js?v=32" defer></script>
-  <script src="app.js?v=32" defer></script>
-  <script src="fix.js?v=32" defer></script>
-  <script src="ux.js?v=32" defer></script>
+  <script src="auth.js?v=33" defer></script>
+  <script src="fitness-utils.js?v=33" defer></script>
+  <script src="history.js?v=33" defer></script>
+  <script src="app.js?v=33" defer></script>
+  <script src="fix.js?v=33" defer></script>
+  <script src="ux.js?v=33" defer></script>
 </body>
 </html>

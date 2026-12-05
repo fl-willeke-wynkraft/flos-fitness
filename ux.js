@@ -54,6 +54,7 @@
     applyChoiceUI();
     updateWorkoutProgress();
     scheduleTimerDock();
+    document.dispatchEvent(new CustomEvent("fitness:workout-changed"));
   }
 
   function getVisibleCards() {
@@ -324,14 +325,15 @@
       </div>
       <div class="workout-progress-track" aria-hidden="true"><i id="workoutProgressFill"></i></div>
       <div class="workout-progress-row"><span id="workoutProgressText">0 / 0 Übungen</span><span id="workoutPercent">0 %</span></div>
-      <div class="focus-actions"><button id="focusNextExercise" class="primary-button">Training starten <span aria-hidden="true">→</span></button><button id="focusFirstExercise" class="soft-button">Erste Übung</button></div>`;
+      <div class="focus-actions"><button id="focusNextExercise" class="primary-button">Training starten <span aria-hidden="true">→</span></button><button id="focusFirstExercise" class="soft-button">Erste Übung</button></div><p id="workoutTimingText" class="workout-timing-text"></p>`;
     const dayLabel = bar.querySelector('.eyebrow');
     if (dayLabel) dayLabel.textContent = 'Heute · ' + new Intl.DateTimeFormat('de-DE',{weekday:'long',day:'numeric',month:'long'}).format(new Date());
     const workoutSwitch = $('.workout-type-switch');
     if (workoutSwitch) workoutSwitch.after(bar); else fitnessView.prepend(bar);
 
     $('#focusFirstExercise')?.addEventListener('click', () => focusExercise(0));
-    $('#focusNextExercise')?.addEventListener('click', focusNextOpenExercise);
+    $('#focusNextExercise')?.addEventListener('click',()=>{document.dispatchEvent(new CustomEvent("fitness:workout-start"));focusNextOpenExercise();});
+    document.dispatchEvent(new CustomEvent("fitness:workout-ui-ready"));
   }
 
   function updateWorkoutProgress() {
@@ -479,7 +481,7 @@
 
   function refreshServiceWorker() {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('service-worker.js?v=32').catch(() => {});
+      navigator.serviceWorker.register('service-worker.js?v=33').catch(() => {});
     }
   }
 

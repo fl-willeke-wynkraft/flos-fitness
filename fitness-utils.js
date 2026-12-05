@@ -152,7 +152,21 @@
       }
       setChecks={date:date(input.setChecks.date,'Satzstatus-Datum'),items};
     }
-    return {logs,progression,draft,setChecks,tricepsMachineMigration20261203:input.tricepsMachineMigration20261203===true};
+    const workoutTiming=Object.create(null);
+    if(input.workoutTiming!=null){
+      if(!record(input.workoutTiming)||Object.keys(input.workoutTiming).length>20000)fail('Trainingszeit');
+      for(const [key,value] of Object.entries(input.workoutTiming)){
+        const match=/^(\d{4}-\d{2}-\d{2}):(upper|legs)$/.exec(key);
+        if(!match||!record(value))fail('Trainingszeit');
+        date(match[1],'Trainingsdatum');
+        const start=number(value.start,'Trainingsbeginn',8640000000000000,true);
+        if(start<=0)fail('Trainingsbeginn');
+        const entry={start};
+        if(value.end!=null){entry.end=number(value.end,'Trainingsende',8640000000000000,true);if(workoutDuration(entry)===null)fail('Trainingsdauer');}
+        workoutTiming[key]=entry;
+      }
+    }
+    return {logs,progression,draft,setChecks,workoutTiming,tricepsMachineMigration20261203:input.tricepsMachineMigration20261203===true};
   }
 
   // Primary/alternative pairs are shared by rendering and progress selection.
@@ -580,7 +594,81 @@
     return {year:y,days,months,activeDays:months.reduce((sum,m)=>sum+m.activeDays,0),sessions:months.reduce((sum,m)=>sum+m.sessions,0)};
   }
 
-  const utils = Object.freeze({ exerciseRecommendation, runDistanceBand, trainingRecords, trainingYear, normalizeExerciseLabels, countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup, choiceGroups, groupWorkoutExercises, formatDateField, migrateTricepsMachine20261203, historyDateShift, historyWeekStart, historyIsReference, historyRecords, historySets, VOLUME_WEIGHTS, volumeWeight, calculateTrainingVolume, recalculateVolumeFields, historyVolume, historyDistance, historyPace, historySpeed, historyOverview, historyVolumeComparison, historyWeekSelection, historyTimeline, historySeries });
+
+  // Locale-aware input. Never silently round or replace invalid values.
+  function parseTrainingInput(value,kind) {
+    const raw=String(value??'').trim();
+    if(raw==='')return 0;
+    if(!(kind==='reps'?/^\d+$/:/^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/).test(raw))return null;
+    const n=Number(raw.replace(',','.'));
+    return Number.isFinite(n)&&n>=0&&n<=(kind==='reps'?10000:100000)?n:null;
+  }
+  const MUSCLE_GROUPS=Object.freeze([
+    ['chest','Brust',['bd','butterfly']],['back','Rücken',['lat','row']],
+    ['shoulders','Schultern',['shoulder','side','reverse']],['biceps','Bizeps',['biceps','cablecurl']],
+    ['triceps','Trizeps',['triceps','triceps-machine']],['core','Bauch',['abs']],
+    ['quads','Quadrizeps',['legpress','legextension']],['hamstrings','Beinbeuger',['legcurl']],
+    ['abductors','Abduktoren',['abductors']],['adductors','Adduktoren',['adductors']],['calves','Waden',['calves']]
+  ].map(([id,label,exercises])=>Object.freeze({id,label,exercises:Object.freeze(exercises)})));
+  function muscleBalance(logs,asOf,days=7) {
+    const length=days===28?28:7,start=historyDateShift(asOf,1-length);
+    const groups=MUSCLE_GROUPS.map(g=>({id:g.id,label:g.label,sets:0,exercises:g.exercises.map(id=>({id,sets:0}))}));
+    const lookup=new Map();
+    for(const g of groups)for(const e of g.exercises)lookup.set(e.id,{group:g,exercise:e});
+    const active=new Set();let unassigned=0;
+    for(const log of historyRecords(logs,asOf)){
+      if(log.type!=='fitness'||historyIsReference(log)||log.date<start)continue;
+      const count=historySets(log).length;
+      if(!count)continue;
+      active.add(log.date);
+      const entry=lookup.get(log.exerciseId);
+      if(entry){entry.group.sets+=count;entry.exercise.sets+=count;}
+      else unassigned+=count;
+    }
+    return {start,end:asOf,days:length,activeDays:active.size,total:groups.reduce((sum,g)=>sum+g.sets,0)+unassigned,unassigned,groups};
+  }
+  function workoutDuration(timing,now=null) {
+    const start=Number(timing?.start),end=Number(timing?.end??now);
+    return Number.isFinite(start)&&Number.isFinite(end)&&start>0&&end>=start&&end-start<=86400000?end-start:null;
+  }
+  function workoutSummary(logs,plan,legIds,workout,date,timing=null) {
+    const legs=new Set(legIds),isLegs=workout==='legs';
+    const relevant=historyRecords(logs,date).filter(l=>l.type==='fitness'&&!historyIsReference(l)&&legs.has(l.exerciseId)===isLegs&&historySets(l).length>0);
+    const current=relevant.filter(l=>l.date===date),ids=new Set(current.map(l=>l.exerciseId));
+    const groups=groupWorkoutExercises(plan,legIds).filter(group=>legs.has(group[0].id)===isLegs);
+    const volume=current.reduce((sum,l)=>sum+historyVolume(l),0);
+    const prevDate=relevant.reduce((latest,l)=>l.date<date&&(!latest||l.date>latest)?l.date:latest,null);
+    const previous=prevDate?relevant.filter(l=>l.date===prevDate):[],previousIds=new Set(previous.map(l=>l.exerciseId));
+    const previousVolume=previous.reduce((sum,l)=>sum+historyVolume(l),0);
+    const comparable=Boolean(prevDate)&&ids.size===previousIds.size&&[...ids].every(id=>previousIds.has(id));
+    return {workout,date,completed:groups.filter(g=>g.some(e=>ids.has(e.id))).length,planned:groups.length,exerciseCount:ids.size,
+      sets:current.reduce((sum,l)=>sum+historySets(l).length,0),volume,previousDate:prevDate,previousVolume,comparable,
+      volumeChange:comparable&&previousVolume>0?100*(volume-previousVolume)/previousVolume:null,
+      records:trainingRecords(logs,date).events.filter(r=>r.sport==='fitness'&&r.date===date&&ids.has(r.exerciseId)),durationMs:workoutDuration(timing)};
+  }
+  function enduranceComparison(logs,sport,asOf) {
+    const empty={latest:null,previous:null,points:[],pulsePoints:[],pulsePrevious:null};
+    if(sport!=='run'&&sport!=='bike')return empty;
+    const actual=historyRecords(logs,asOf).filter(l=>l.type===sport&&!historyIsReference(l)).map((l,index)=>{
+      const title=String(l.title||(sport==='run'?'Laufen':'Radfahren'));
+      const pulse=Number(l.pulse);
+      return {id:l.id,date:l.date,title,kind:title.trim().toLocaleLowerCase('de-DE').replace(/\s+/g,' '),distance:historyDistance(l),minutes:positiveNumber(l.minutes),
+        value:sport==='run'?historyPace(l):historySpeed(l),pulse:sport==='run'&&Number.isFinite(pulse)&&pulse>=30&&pulse<=230?pulse:null,index};
+    }).filter(p=>p.distance>0&&p.minutes>0&&p.value>0&&Number.isFinite(p.value)).sort((a,b)=>b.date.localeCompare(a.date)||a.index-b.index);
+    const latest=actual[0];if(!latest)return empty;
+    const distinct=[],seen=new Set();
+    for(const p of actual){
+      if(p.kind!==latest.kind||Math.abs(p.distance-latest.distance)/latest.distance>.15+1e-8||seen.has(p.date))continue;
+      seen.add(p.date);distinct.push(p);
+    }
+    const previous=distinct[1]||null;
+    const points=distinct.slice(0,8).reverse().map(p=>({date:p.date,value:p.value,distance:p.distance,pulse:p.pulse}));
+    const pulseMatches=sport==='run'&&latest.pulse!==null?distinct.filter(p=>p.pulse!==null&&Math.abs(p.value-latest.value)/latest.value<=.05+1e-8):[];
+    const pulsePrevious=pulseMatches.find(p=>p.date!==latest.date)||null;
+    return {latest,previous,points,pulsePoints:pulseMatches.slice(0,8).reverse().map(p=>({date:p.date,value:p.pulse})),pulsePrevious,
+      performanceDelta:previous?latest.value-previous.value:null,pulseDelta:pulsePrevious?latest.pulse-pulsePrevious.pulse:null};
+  }
+  const utils = Object.freeze({ parseTrainingInput, MUSCLE_GROUPS, muscleBalance, workoutDuration, workoutSummary, enduranceComparison, exerciseRecommendation, runDistanceBand, trainingRecords, trainingYear, normalizeExerciseLabels, countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup, choiceGroups, groupWorkoutExercises, formatDateField, migrateTricepsMachine20261203, historyDateShift, historyWeekStart, historyIsReference, historyRecords, historySets, VOLUME_WEIGHTS, volumeWeight, calculateTrainingVolume, recalculateVolumeFields, historyVolume, historyDistance, historyPace, historySpeed, historyOverview, historyVolumeComparison, historyWeekSelection, historyTimeline, historySeries });
   root.FlosFitnessUtils = utils;
   if (typeof module !== 'undefined' && module.exports) module.exports = utils;
 })(typeof window !== 'undefined' ? window : globalThis);

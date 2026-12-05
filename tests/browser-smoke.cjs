@@ -47,7 +47,7 @@ async function testWidth(width){
     await page();
     await waitFor(()=>exec("return !!window.FlosFitnessHistory&&!!document.querySelector('.exercise-card')"),'App did not initialize');
     // Real fixture state, unrelated to user data. Authenticate through normal form.
-    await exec("const today=new Date();const day=n=>{const d=new Date(today);d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};const logs=[-12,-8,-4].map((n,i)=>({id:'b'+i,type:'fitness',date:day(n),exerciseId:'bd',title:'Bankdrücken',sets:[{kg:15,reps:12},{kg:15,reps:12},{kg:15,reps:12}],volume:0}));logs.push({id:'p0',type:'fitness',date:day(-6),exerciseId:'legpress',title:'Beinpresse',sets:[{kg:100,reps:10}],volume:0},{id:'p1',type:'fitness',date:day(-2),exerciseId:'legpress',title:'Beinpresse',sets:[{kg:107,reps:10}],volume:0},{id:'r',type:'run',date:day(-1),title:'Zone 2',distance:5,minutes:30});localStorage.setItem('flos-fitness:v4',JSON.stringify({logs,progression:{bd:{markers:2,referenceWeight:15}},draft:{bd:[{kg:15,reps:12},{kg:15,reps:12},{kg:15,reps:12}]},tricepsMachineMigration20261203:true}));localStorage.setItem('flos-fitness-motivation-seen-v13',day(0));");
+    await exec("const today=new Date();const day=n=>{const d=new Date(today);d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};const logs=[-12,-8,-4].map((n,i)=>({id:'b'+i,type:'fitness',date:day(n),exerciseId:'bd',title:'Bankdrücken',sets:[{kg:15,reps:12},{kg:15,reps:12},{kg:15,reps:12}],volume:0}));logs.push({id:'p0',type:'fitness',date:day(-6),exerciseId:'legpress',title:'Beinpresse',sets:[{kg:100,reps:10}],volume:0},{id:'p1',type:'fitness',date:day(-2),exerciseId:'legpress',title:'Beinpresse',sets:[{kg:107,reps:10}],volume:0},{id:'r',type:'run',date:day(-1),title:'Zone 2',distance:5,minutes:30,pulse:150},{id:'r-old',type:'run',date:day(-8),title:'Zone 2',distance:5,minutes:30.5,pulse:155},{id:'ride',type:'bike',date:day(-3),title:'Gym-Bike',distance:20,minutes:40});localStorage.setItem('flos-fitness:v4',JSON.stringify({logs,progression:{bd:{markers:2,referenceWeight:15}},draft:{bd:[{kg:15,reps:12},{kg:15,reps:12},{kg:15,reps:12}]},tricepsMachineMigration20261203:true}));localStorage.setItem('flos-fitness-motivation-seen-v13',day(0));");
     await page();
     await waitFor(()=>exec("return !!document.querySelector('.coach-panel')"),'Coach missing');
     await exec("document.querySelector('#loginPassword').value='fixture-only-long-passphrase';document.querySelector('#loginConfirm').value='fixture-only-long-passphrase';document.querySelector('#loginForm').requestSubmit()");
@@ -58,6 +58,16 @@ async function testWidth(width){
     await click('.mode-card[data-mode=history]');
     await waitFor(()=>exec("return document.querySelector('#historyView').classList.contains('active-view')&&document.querySelectorAll('#heatGrid button').length>=364"),'History did not initialize');
     assert.ok(await exec("return document.querySelectorAll('#historyRecords .record-card').length>=2"));
+    assert.equal(await exec("return document.querySelector('#muscleTotal').textContent"),'5');
+    await click('#musclePeriods button[data-days="28"]');
+    assert.equal(await exec("return document.querySelector('#muscleTotal').textContent"),'11');
+    await click('#muscleBars .muscle-row:first-child summary');
+    assert.equal(await exec("return document.querySelector('#muscleBars .muscle-row:first-child').open"),true);
+    assert.ok(await exec("return document.querySelector('#muscleBars .muscle-row:first-child .muscle-detail').textContent.includes('Bankdrücken')"));
+    assert.ok(await exec("return document.querySelector('#enduranceResults').textContent.includes('−5 bpm')"));
+    await click('#enduranceSports button[data-sport=bike]');
+    assert.ok(await exec("return document.querySelector('#enduranceResults').textContent.includes('30 km/h')"));
+    await click('#enduranceSports button[data-sport=run]');
     await click('#historyRecordMode button[data-record-mode=best]');
     await click('#historyRecordFilters button[data-record-sport=run]');
     assert.equal(await exec("return document.querySelectorAll('#historyRecords .record-card.run').length"),2);
@@ -88,14 +98,38 @@ async function testWidth(width){
     assert.equal(await exec("const f=document.querySelector('#bikeDate').parentElement.getBoundingClientRect(),v=document.querySelector('#bikeDateDisplay').getBoundingClientRect();return Math.abs(f.y+f.height/2-v.y-v.height/2)<1&&Math.abs(f.x+f.width/2-v.x-v.width/2)<1"),true);
     await click('.mode-card[data-mode=fitness]');
     assert.equal(await exec("return document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),true,'Horizontal fitness overflow at '+width);
-    // Verify a real exercise save does not alter the raw entered kg convention.
+    await click('#focusNextExercise');
+    await waitFor(()=>exec("return document.querySelector('#workoutTimingText').textContent.includes('Training läuft')"),'Workout clock did not start');
     await exec("const c=document.querySelector('.exercise-card[data-id=bd]');if(c.classList.contains('is-collapsed'))c.querySelector('.exercise-toggle').click()");
+    const setValue=async(kind,value)=>exec("const e=document.querySelector('.exercise-card[data-id=bd] [data-training-input='+arguments[0]+']');e.value=arguments[1];e.dispatchEvent(new Event('input',{bubbles:true}));return e.checkValidity()",[kind,value]);
+    assert.equal(await setValue('kg','15,25'),true);
+    assert.equal(await setValue('reps','12,5'),false);
     await click('.exercise-card[data-id=bd] .done-button');
-    await waitFor(()=>exec("return JSON.parse(localStorage.getItem('flos-fitness:v4')).logs.some(l=>l.exerciseId==='bd'&&l.id.startsWith('b')===false&&l.sets[0].kg===15&&l.volume===1800)"),'Exercise save / volume incorrect');
+    assert.equal(await exec("return JSON.parse(localStorage.getItem('flos-fitness:v4')).logs.filter(l=>l.exerciseId==='bd').length"),3,'Invalid reps must not save');
+    assert.equal(await setValue('reps','12'),true);
+    await click('.exercise-card[data-id=bd] .done-button');
+    await waitFor(()=>exec("return JSON.parse(localStorage.getItem('flos-fitness:v4')).logs.some(l=>l.exerciseId==='bd'&&l.sets[0].kg===15.25&&l.volume===1806)"),'Decimal exercise save / volume incorrect');
+    await waitFor(()=>exec("return !!document.querySelector('#increaseDialog')"),'Increase dialog missing');
+    await click('#increaseCancel');
+    await click('#finishWorkout');
+    await waitFor(()=>exec("return document.querySelector('#workoutReport').open"),'Completion report did not open');
+    assert.equal(await exec("return document.querySelector('#reportSets').textContent"),'3');
+    assert.match(await exec("return document.querySelector('#reportVolume').textContent"),/1\.806 kg/);
+    assert.ok(await exec("return document.querySelector('#reportDuration').textContent!=='Nicht erfasst'"));
+    assert.equal(await exec("return document.querySelector('#reportCompletion').textContent"),'1 / 8 Übungen gespeichert');
+    assert.equal(await exec("const d=document.querySelector('#workoutReport').getBoundingClientRect();return d.left>=0&&d.right<=document.documentElement.clientWidth+1"),true);
+    await click('#reportClose');
+    await waitFor(()=>exec("return !document.querySelector('#workoutReport').open"),'Report close failed');
+    assert.equal(await exec("return document.querySelector('#workoutTimingText').textContent.startsWith('Abgeschlossen')"),true);
+    await click('.exercise-card[data-id=bd] .increase-button');
+    await waitFor(()=>exec("return !!document.querySelector('#increaseWeightInput')"),'Manual increase dialog missing');
+    await exec("document.querySelector('#increaseWeightInput').value='16,25'");
+    await click('#increaseConfirm');
+    await waitFor(()=>exec("return JSON.parse(localStorage.getItem('flos-fitness:v4')).progression.bd.referenceWeight===16.25"),'Manual decimal weight not saved');
     const logs=await api('POST',base+'/log',{type:'browser'});
     const errors=logs.filter(l=>l.level==='SEVERE'&&!/favicon.ico|Failed to load resource.*404/.test(l.message));
     assert.deepEqual(errors,[],'Browser console errors');
-    console.log('PASS mobile Chromium '+width+'px: login, coach, records, year heatmap, date geometry, history navigation, save and raw data retention');
+    console.log('PASS mobile Chromium '+width+'px: login, coach, records, year heatmap, date geometry, history navigation, muscle balance, endurance, decimal validation, workout report and raw data retention');
   }finally{await api('DELETE',base).catch(()=>{});}
 }
 (async()=>{

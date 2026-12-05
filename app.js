@@ -60,6 +60,7 @@
     $("#bikeDate").value = today();
     bindEvents();
     bindDateFields();
+    bindWorkoutReport();
     render();
     registerServiceWorker();
   }
@@ -206,16 +207,16 @@
         const previous=document.createElement("span"); previous.className="previous-set";
         const p=last ? last.sets[index] : exercise.sets[index];
         previous.textContent=p && Number(p.reps)>0 ? formatKg(Number(p.kg)||0)+" × "+Number(p.reps) : "–";
-        const kgInput=document.createElement("input"); kgInput.type="number"; kgInput.step="0.5"; kgInput.min="0"; kgInput.inputMode="decimal"; kgInput.value=Number(set.kg)>0?String(Number(set.kg)):""; kgInput.placeholder="0"; kgInput.setAttribute("aria-label","Gewicht Satz "+(index+1));
-        const repsInput=document.createElement("input"); repsInput.type="number"; repsInput.step="1"; repsInput.min="0"; repsInput.inputMode="numeric"; repsInput.value=Number(set.reps)>0?String(Number(set.reps)):""; repsInput.placeholder="–"; repsInput.setAttribute("aria-label","Wiederholungen Satz "+(index+1));
+        const kgInput=document.createElement("input"); kgInput.type="text"; kgInput.inputMode="decimal"; kgInput.autocomplete="off"; kgInput.dataset.trainingInput="kg"; kgInput.value=Number(set.kg)>0?formatKg(set.kg):""; kgInput.placeholder="0"; kgInput.setAttribute("aria-label","Gewicht Satz "+(index+1));
+        const repsInput=document.createElement("input"); repsInput.type="text"; repsInput.inputMode="numeric"; repsInput.autocomplete="off"; repsInput.dataset.trainingInput="reps"; repsInput.value=Number(set.reps)>0?String(Number(set.reps)):""; repsInput.placeholder="–"; repsInput.setAttribute("aria-label","Wiederholungen Satz "+(index+1));
         kgInput.addEventListener("focus",()=>{try{kgInput.select();}catch(_){}});
         repsInput.addEventListener("focus",()=>{try{repsInput.select();}catch(_){}});
-        kgInput.addEventListener("input",()=>updateDraft(exercise.id,index,"kg",kgInput.value));
-        repsInput.addEventListener("input",()=>updateDraft(exercise.id,index,"reps",repsInput.value));
+        kgInput.addEventListener("input",()=>syncTrainingInput(kgInput,exercise.id,index,"kg"));
+        repsInput.addEventListener("input",()=>syncTrainingInput(repsInput,exercise.id,index,"reps"));
         const check=document.createElement("button"); check.type="button"; check.className="set-check"; check.textContent="✓";
         function syncCheck(){ const active=Boolean(checks[index]); row.classList.toggle("set-complete",active); check.setAttribute("aria-pressed",String(active)); check.setAttribute("aria-label","Satz "+(index+1)+(active?" abwählen":" abschließen und Pause starten")); }
         check.addEventListener("click",()=>{
-          if (!checks[index] && (!(Number(repsInput.value)>0) || !repsInput.checkValidity() || !kgInput.checkValidity())) { showMessage("Bitte gültige Satzwerte eintragen."); return; }
+          if (!checks[index] && (!(FlosFitnessUtils.parseTrainingInput(repsInput.value,"reps")>0) || !repsInput.checkValidity() || !kgInput.checkValidity())) { showMessage("Bitte gültige Satzwerte eintragen."); return; }
           checks[index]=!checks[index]; syncCheck(); saveState();
           document.dispatchEvent(new CustomEvent("fitness:sets-change",{detail:{id:exercise.id}}));
           if(checks[index]) document.dispatchEvent(new CustomEvent("fitness:rest-start"));
@@ -245,10 +246,23 @@
       els.exerciseCards.append(group);
     });
   }
-  function updateDraft(id, index, key, value) { if (!state.draft[id]) state.draft[id] = []; if (!state.draft[id][index]) state.draft[id][index] = { kg: 0, reps: 0 }; state.draft[id][index][key] = Number(value) || 0; saveState(); }
+  function syncTrainingInput(input,id,index,key) {
+    const value=FlosFitnessUtils.parseTrainingInput(input.value,key);
+    input.setCustomValidity(value===null?(key==="reps"?"Nur ganze, nichtnegative Wiederholungszahlen.":"Gültiges Gewicht mit Komma oder Punkt eingeben."):"");
+    input.setAttribute("aria-invalid",String(value===null));
+    if(value===null)return;
+    if(!state.draft[id])state.draft[id]=[];
+    if(!state.draft[id][index])state.draft[id][index]={kg:0,reps:0};
+    state.draft[id][index][key]=value;saveState();
+  }
   function markHoch(id) { const progression = getProgression(id); progression.markers = Math.min(3, (progression.markers || 0) + 1); showMessage(progression.markers >= 3 ? "Bereit für eine Gewichtssteigerung. Erhöhe das Gewicht beim nächsten Training." : `Hoch-Marker gespeichert: ${progression.markers}/3.`); saveState(); render(); }
   function logExercise(id) {
     const exercise = plan.find((entry) => entry.id === id);
+    for(const input of document.querySelectorAll('.exercise-card[data-id="'+id+'"] [data-training-input]')){
+      if(!input.checkValidity()||FlosFitnessUtils.parseTrainingInput(input.value,input.dataset.trainingInput)===null){
+        input.focus();input.reportValidity();showMessage("Bitte gültige Gewichte und ganze Wiederholungszahlen eingeben.");return;
+      }
+    }
     const sets = (state.draft[id] || exercise.sets).map((set) => ({ kg: Number(set.kg) || 0, reps: Number(set.reps) || 0 }));
     if (!sets.some(set => set.reps > 0) || sets.some(set => !Number.isFinite(set.kg) || set.kg < 0 || !Number.isInteger(set.reps) || set.reps < 0)) { showMessage("Bitte gültige Satzwerte eintragen."); return; }
     const volume = FlosFitnessUtils.calculateTrainingVolume(id,sets);
@@ -285,7 +299,67 @@
       requestAnimationFrame(() => showIncreaseDialog(id, baseline, currentWeight, false));
     }
   }
-  function finishWorkout() { const workout = localStorage.getItem("flos-fitness-workout-v1") || "upper"; const loggedToday = state.logs.filter((log) => log.type === "fitness" && log.date === today() && (workout === "legs" ? LEG_EXERCISE_IDS.has(log.exerciseId) : !LEG_EXERCISE_IDS.has(log.exerciseId))).length; const label = workout === "legs" ? "Leg Day" : "Oberkörper"; showMessage(loggedToday ? `${label}: ${loggedToday} Übungen für heute gespeichert.` : `Im ${label} noch keine Übung geloggt.`); }
+  function workoutType() {return localStorage.getItem("flos-fitness-workout-v1")==="legs"?"legs":"upper";}
+  function timingKey(workout=workoutType()){return today()+":"+workout;}
+  function durationLabel(ms){
+    if(ms===null)return "Nicht erfasst";
+    const mins=Math.floor(ms/60000);
+    return mins===0?"Unter 1 min":mins>=60?Math.floor(mins/60)+" h "+(mins%60)+" min":mins+" min";
+  }
+  function updateWorkoutTiming(){
+    const node=$("#workoutTimingText");if(!node)return;
+    const timing=state.workoutTiming?.[timingKey()],elapsed=FlosFitnessUtils.workoutDuration(timing,Date.now());
+    node.textContent=!timing||elapsed===null?"Trainingszeit wird ab „Training starten“ erfasst.":(timing.end?"Abgeschlossen · ":"Training läuft · ")+durationLabel(elapsed);
+  }
+  function startWorkoutTiming(){
+    const key=timingKey();
+    if(!state.workoutTiming||typeof state.workoutTiming!=="object")state.workoutTiming={};
+    if(!state.workoutTiming[key]){state.workoutTiming[key]={start:Date.now()};saveState();}
+    updateWorkoutTiming();
+  }
+  function finishWorkout(){
+    const workout=workoutType(),date=today(),label=workout==="legs"?"Leg Day":"Oberkörper";
+    const timing=state.workoutTiming?.[timingKey(workout)];
+    const summary=FlosFitnessUtils.workoutSummary(state.logs,plan,[...LEG_EXERCISE_IDS],workout,date,timing);
+    if(!summary.exerciseCount){showMessage("Im "+label+" noch keine Übung gespeichert.");return;}
+    if(timing&&!timing.end&&FlosFitnessUtils.workoutDuration(timing,Date.now())!==null){timing.end=Date.now();summary.durationMs=FlosFitnessUtils.workoutDuration(timing);saveState();}
+    updateWorkoutTiming();
+    const dialog=$("#workoutReport"),num=new Intl.NumberFormat("de-DE",{maximumFractionDigits:0});
+    const set=(selector,text)=>{dialog.querySelector(selector).textContent=text;};
+    set("#reportTitle",summary.completed===summary.planned?"Stark abgeliefert.":"Dein Training.");
+    set("#reportWorkout",label.toUpperCase()+" · "+formatDate(date));
+    set("#reportCompletion",summary.completed+" / "+summary.planned+" Übungen gespeichert");
+    dialog.querySelector("#reportProgress").style.width=(summary.planned?100*summary.completed/summary.planned:0)+"%";
+    set("#reportDuration",durationLabel(summary.durationMs));set("#reportSets",num.format(summary.sets));
+    set("#reportVolume",num.format(summary.volume)+" kg");set("#reportRecords",num.format(summary.records.length));
+    const delta=summary.volumeChange;
+    if(delta!==null){
+      set("#reportComparison",(delta>0?"+":delta<0?"−":"")+new Intl.NumberFormat("de-DE",{maximumFractionDigits:1}).format(Math.abs(delta))+" % Volumen zum letzten "+label+"-Training");
+      set("#reportPrevious",formatDate(summary.previousDate)+" · "+num.format(summary.previousVolume)+" kg · gleiche Übungsauswahl");
+    }else{
+      set("#reportComparison",summary.previousDate?"Vorheriges "+label+"-Training":"Erster erfasster Trainingstag");
+      set("#reportPrevious",summary.previousDate?formatDate(summary.previousDate)+" · "+num.format(summary.previousVolume)+" kg"+(summary.comparable?" · kein positives Vergleichsvolumen":" · andere Übungsauswahl, kein Prozentvergleich"):"Ein Vergleich erscheint, sobald eine passende frühere Einheit vorliegt.");
+    }
+    set("#reportTimingNote",summary.durationMs===null?"Ohne erfassten Startzeitpunkt keine geschätzte Dauer.":"Zeit von deinem Start bis zum Abschluss, inklusive Pausen.");
+    const recordList=$("#reportRecordList");recordList.replaceChildren();
+    for(const record of summary.records){
+      const row=document.createElement("li"),name=plan.find(e=>e.id===record.exerciseId)?.name||"Übung";
+      row.textContent=name+" · "+record.label+": "+(record.metric==="weight"?formatKg(record.value):num.format(record.value))+" "+record.unit;recordList.append(row);
+    }
+    $("#reportRecordSection").hidden=!summary.records.length;
+    if(!dialog.open){dialog.showModal();document.body.classList.add("workout-report-open");}
+  }
+  function bindWorkoutReport(){
+    const dialog=$("#workoutReport");
+    $("#reportClose").addEventListener("click",()=>dialog.close());
+    dialog.addEventListener("close",()=>document.body.classList.remove("workout-report-open"));
+    document.addEventListener("fitness:authchange",event=>{if(event.detail?.locked&&dialog.open)dialog.close();});
+    document.addEventListener("fitness:workout-start",startWorkoutTiming);
+    document.addEventListener("fitness:workout-ui-ready",updateWorkoutTiming);
+    document.addEventListener("fitness:workout-changed",updateWorkoutTiming);
+    document.addEventListener("visibilitychange",()=>{if(!document.hidden)updateWorkoutTiming();});
+    window.setInterval(()=>{if(!document.hidden&&document.body.dataset.mode==="fitness")updateWorkoutTiming();},15000);
+  }
   function saveRun(event) { event.preventDefault(); const parsed = FlosFitnessUtils.parseRun({ distance: $("#runDistance").value, minutes: $("#runMinutes").value, pulse: $("#runPulse").value }); if (parsed.error) { showMessage(parsed.error); return; } state.logs.unshift({ id: cryptoId(), type: "run", date: $("#runDate").value || today(), title: $("#runType").value.trim() || "Laufen", ...parsed, note: $("#runNote").value.trim() }); saveState(); event.target.reset(); $("#runDate").value = today(); syncDateFields(); $("#runType").value = "Zone 2"; render(); document.dispatchEvent(new CustomEvent("fitness:cardio-saved")); showMessage("Lauf gespeichert."); }
   function saveBike(event) { event.preventDefault(); const parsed = FlosFitnessUtils.parseBike({ distance: $("#bikeDistance").value, minutes: $("#bikeMinutes").value, speed: $("#bikeSpeed").value }); if (parsed.error) { showMessage(parsed.error); return; } state.logs.unshift({ id: cryptoId(), type: "bike", date: $("#bikeDate").value || today(), title: $("#bikeType").value.trim() || "Fahrrad", ...parsed, note: $("#bikeNote").value.trim() }); saveState(); event.target.reset(); $("#bikeDate").value = today(); syncDateFields(); $("#bikeType").value = "Gym-Bike"; render(); document.dispatchEvent(new CustomEvent("fitness:cardio-saved")); showMessage("Fahrt gespeichert."); }
   function renderDashboard() { historyView.renderOverview(); }
@@ -375,7 +449,7 @@
         <h2 id="increaseDialogTitle">${escapeHtml(exercise?.name || "Übung")}</h2>
         <p class="increase-dialog-copy">${manual ? "Trag dein neues Arbeitsgewicht ein." : `${formatKg(fromWeight)} → ${formatKg(suggestedWeight)} kg erkannt. Als neue Referenz übernehmen?`}</p>
         <label>Neues Arbeitsgewicht
-          <div class="increase-weight-input"><input id="increaseWeightInput" type="number" min="0" step="0.5" inputmode="decimal" value="${formatInputKg(suggestedWeight)}"><span>kg</span></div>
+          <div class="increase-weight-input"><input id="increaseWeightInput" type="text" inputmode="decimal" autocomplete="off" value="${formatInputKg(suggestedWeight)}"><span>kg</span></div>
         </label>
         <div class="increase-dialog-actions">
           <button type="button" class="soft-button" id="increaseCancel">${manual ? "Abbrechen" : "Nur loggen"}</button>
@@ -389,7 +463,8 @@
     overlay.querySelector("#increaseCancel")?.addEventListener("click", close);
     overlay.addEventListener("click", (event) => { if (event.target === overlay) close(); });
     overlay.querySelector("#increaseConfirm")?.addEventListener("click", () => {
-      const value = Number(input?.value);
+      const value = FlosFitnessUtils.parseTrainingInput(input?.value,"kg");
+      if (value===null||value<=0) { showMessage("Bitte ein gültiges neues Arbeitsgewicht eingeben.");return; }
       if (confirmIncrease(id, fromWeight, value, manual ? "manual" : "auto")) close();
     });
     input?.focus();
@@ -398,12 +473,12 @@
 
   function formatKg(value) {
     const number = Number(value);
-    return Number.isInteger(number) ? String(number) : number.toFixed(1).replace(".", ",");
+    return Number.isFinite(number)?number.toLocaleString("de-DE",{useGrouping:false,maximumFractionDigits:12}):"–";
   }
 
   function formatInputKg(value) {
     const number = Number(value);
-    return Number.isFinite(number) ? String(number) : "";
+    return Number.isFinite(number) ? formatKg(number) : "";
   }
 
   function getProgression(id) { if (!plan.some(exercise=>exercise.id===id)) return {markers:0,increases:0,confirmedIncreases:0,baseVolume:0,bestVolume:0}; if (!Object.hasOwn(state.progression,id) || !state.progression[id]) state.progression[id] = { markers: 0, increases: 0, confirmedIncreases: 0, baseVolume: 0, bestVolume: 0 }; return state.progression[id]; }
@@ -443,11 +518,12 @@
       // localStorage.setItem is atomic on failure. Persist first, mutate live state only after success.
       localStorage.setItem(STORE_KEY,JSON.stringify(imported));
       Object.assign(state,imported);
+      updateWorkoutTiming();
       render();
       showMessage('Backup importiert.');
     }catch(error){showMessage('Import abgebrochen: '+error.message+' Bisherige Daten wurden nicht durch ein ungültiges Backup ersetzt.');}
     finally{event.target.value='';}
   }
   function resetData() { if (!confirm("Alle lokalen Daten zurücksetzen?")) return; localStorage.removeItem(STORE_KEY); location.reload(); }
-  function registerServiceWorker() { if ("serviceWorker" in navigator) { navigator.serviceWorker.register("service-worker.js?v=32").catch((error) => console.warn("Service Worker konnte nicht registriert werden.", error)); } }
+  function registerServiceWorker() { if ("serviceWorker" in navigator) { navigator.serviceWorker.register("service-worker.js?v=33").catch((error) => console.warn("Service Worker konnte nicht registriert werden.", error)); } }
 })();
