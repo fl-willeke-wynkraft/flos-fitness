@@ -167,7 +167,7 @@
         } else {
           const locked = doneIds.has(activeId);
           switcher.disabled = locked;
-          switcher.textContent = locked ? 'Heute bereits gespeichert' : isPrimary ? 'Zurück zu Entweder' : 'Heute stattdessen';
+          switcher.textContent = locked ? 'Heute bereits gespeichert' : isPrimary ? 'Standard wählen' : 'Heute stattdessen';
         }
 
         if (doneIds.has(id)) card.classList.add('done');
@@ -479,7 +479,7 @@
 
   function refreshServiceWorker() {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('service-worker.js?v=30').catch(() => {});
+      navigator.serviceWorker.register('service-worker.js?v=31').catch(() => {});
     }
   }
 
@@ -536,7 +536,7 @@
           openExercise[getWorkoutType()]=card.dataset.id;
           applyChoiceUI();
           requestAnimationFrame(()=>card.scrollIntoView({behavior:reducedMotion()?'auto':'smooth',block:'start'}));
-          toast(card.dataset.id === group.alternative ? 'Alternative für heute gewählt.' : 'Entweder ist wieder aktiv.');
+          toast(card.dataset.id === group.alternative ? 'Alternative für heute gewählt.' : 'Standardübung wieder aktiv.');
         }
       }
 

@@ -262,3 +262,23 @@ assert.equal(rawVolumeState.logs[0].volume,250);
 assert.equal(rawVolumeState.progression.bd.bestVolume,400);
 assert.equal(rawVolumeState.progression.abs.bestVolume,1700);
 console.log('Exercise-specific volume, raw input preservation, historical migration and backup tests passed.');
+
+const {normalizeExerciseLabels}=require('../fitness-utils.js');
+const legacyLabels={logs:[
+  {type:'fitness',exerciseId:'shoulder',title:'E Schultern',sets:[{kg:23,reps:12}],volume:276},
+  {type:'fitness',exerciseId:'side',title:'O Seitheben'},
+  {type:'fitness',exerciseId:'cablecurl',title:'O Kabelzug-Bizeps'},
+  {type:'fitness',exerciseId:'bd',title:'BD'},
+  {type:'fitness',exerciseId:'lat',title:'Lat'},
+  {type:'fitness',exerciseId:'biceps',title:'Bizeps'},
+  {type:'fitness',exerciseId:'side',title:'Meine eigene Bezeichnung'},
+  {type:'run',title:'E Schultern'},
+  {type:'fitness',exerciseId:'toString',title:'unchanged'}
+]};
+const labelsBefore=JSON.stringify(legacyLabels.logs.map(({title,...rest})=>rest));
+assert.equal(normalizeExerciseLabels(legacyLabels),true);
+assert.equal(JSON.stringify(legacyLabels.logs.map(l=>l.title)),JSON.stringify(['Schulterdrücken','Seitheben','Kabelzug-Bizeps','Bankdrücken','Latzug','Bizeps + Stange','Meine eigene Bezeichnung','E Schultern','unchanged']));
+assert.equal(JSON.stringify(legacyLabels.logs.map(({title,...rest})=>rest)),labelsBefore);
+assert.equal(normalizeExerciseLabels(legacyLabels),false);
+assert.equal(normalizeExerciseLabels(null),false);
+console.log('Exercise display label migration tests passed.');

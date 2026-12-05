@@ -432,7 +432,26 @@
     return [...byDate].sort(([a],[b])=>a.localeCompare(b)).slice(-limit).map(([date,value])=>({date,value}));
   }
 
-  const utils = Object.freeze({ countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup, choiceGroups, groupWorkoutExercises, formatDateField, migrateTricepsMachine20261203, historyDateShift, historyWeekStart, historyIsReference, historyRecords, historySets, VOLUME_WEIGHTS, volumeWeight, calculateTrainingVolume, recalculateVolumeFields, historyVolume, historyDistance, historyPace, historySpeed, historyOverview, historyVolumeComparison, historyWeekSelection, historyTimeline, historySeries });
+  // Update only known legacy display labels; keep identifiers and performance data.
+  function normalizeExerciseLabels(state) {
+    const labels={
+      bd:['BD','Bankdrücken'],
+      shoulder:['E Schultern','Schulterdrücken'],
+      side:['O Seitheben','Seitheben'],
+      lat:['Lat','Latzug'],
+      biceps:['Bizeps','Bizeps + Stange'],
+      cablecurl:['O Kabelzug-Bizeps','Kabelzug-Bizeps']
+    };
+    let changed=false;
+    for(const log of Array.isArray(state?.logs)?state.logs:[]){
+      if(log?.type!=='fitness'||!Object.hasOwn(labels,log.exerciseId))continue;
+      const [oldLabel,newLabel]=labels[log.exerciseId];
+      if(log.title===oldLabel){log.title=newLabel;changed=true;}
+    }
+    return changed;
+  }
+
+  const utils = Object.freeze({ normalizeExerciseLabels, countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup, choiceGroups, groupWorkoutExercises, formatDateField, migrateTricepsMachine20261203, historyDateShift, historyWeekStart, historyIsReference, historyRecords, historySets, VOLUME_WEIGHTS, volumeWeight, calculateTrainingVolume, recalculateVolumeFields, historyVolume, historyDistance, historyPace, historySpeed, historyOverview, historyVolumeComparison, historyWeekSelection, historyTimeline, historySeries });
   root.FlosFitnessUtils = utils;
   if (typeof module !== 'undefined' && module.exports) module.exports = utils;
 })(typeof window !== 'undefined' ? window : globalThis);
