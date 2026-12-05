@@ -10,8 +10,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Flo Fitness">
   <title>Flos Fitness</title>
-  <link rel="manifest" href="manifest.webmanifest?v=31">
-  <link rel="stylesheet" href="styles.css?v=31">
+  <link rel="manifest" href="manifest.webmanifest?v=32">
+  <link rel="stylesheet" href="styles.css?v=32">
   <style>
     html.auth-locked,body.auth-locked{margin:0;overflow:hidden!important;overscroll-behavior:none!important;max-height:100%;background:#f3f0e8!important}
     body.auth-locked > :not(#loginOverlay):not(script):not(template){display:none!important}
@@ -124,7 +124,28 @@
         <div id="historyTrendMeta" class="trend-meta"></div>
         <details class="trend-details"><summary>Messwerte ansehen</summary><div id="historyTrendData"></div></details>
       </article>
+
       <article id="historyReady" class="history-ready"></article>
+      <div class="section-heading history-section-heading"><div><p class="eyebrow">MILESTONES / BESTLEISTUNGEN</p><h2>Deine Rekorde</h2></div><span id="historyRecordCount" class="muted"></span></div>
+      <article class="milestone-card">
+        <p class="eyebrow">TRAININGSTAGE GESAMT</p><div class="milestone-score"><strong id="historyMilestoneDays">0</strong><span> Tage aktiv</span></div>
+        <p id="historyMilestoneText"></p><div class="milestone-track"><i id="historyMilestoneFill"></i></div><small id="historyMilestoneRemaining"></small>
+      </article>
+      <div id="historyRecordMode" class="record-mode" role="group" aria-label="Rekordansicht"><button type="button" class="active" data-record-mode="latest" aria-pressed="true">Neue Rekorde</button><button type="button" data-record-mode="best" aria-pressed="false">Bestwerte</button></div>
+      <div id="historyRecordFilters" class="history-filters" role="group" aria-label="Rekorde nach Sportart filtern"><button type="button" class="active" data-record-sport="all" aria-pressed="true">Alle</button><button type="button" data-record-sport="fitness" aria-pressed="false">Kraft</button><button type="button" data-record-sport="run" aria-pressed="false">Laufen</button><button type="button" data-record-sport="bike" aria-pressed="false">Rad</button></div>
+      <div id="historyRecords" class="record-grid"></div><button id="historyRecordsMore" class="soft-button" type="button" hidden>Weitere Rekorde</button>
+      <p class="history-footnote">Neue Rekorde übertreffen einen früheren Bestwert. Pace wird nur innerhalb ähnlicher Distanzbereiche verglichen; Radtempo ab 10 Minuten. Keine Plan-Referenzen.</p>
+      <div class="section-heading history-section-heading"><div><p class="eyebrow">CONSISTENCY / KALENDER</p><h2>Dein Trainingsjahr</h2></div></div>
+      <article class="heat-card">
+        <div class="heat-navigation"><button id="heatPrev" type="button" aria-label="Vorheriges Jahr">‹</button><div><strong id="heatYear"></strong><small id="heatYearSummary"></small></div><button id="heatNext" type="button" aria-label="Nächstes Jahr">›</button></div>
+        <label class="heat-month-control">Monat<select id="heatMonth"></select></label>
+        <div class="heat-layout"><div class="heat-weekdays" aria-hidden="true"><span>Mo</span><span></span><span>Mi</span><span></span><span>Fr</span><span></span><span>So</span></div><div id="heatScroll" class="heat-scroll" tabindex="0" aria-label="Trainingskalender, horizontal scrollbar"><div id="heatMonthRow" class="heat-month-row" aria-hidden="true"></div><div id="heatGrid" class="heat-grid"></div></div></div>
+        <div class="heat-legend"><span>Einheiten / Tag</span><i data-level="0"></i><span>0</span><i data-level="1"></i><span>1</span><i data-level="2"></i><span>2</span><i data-level="3"></i><span>3+</span></div>
+        <p class="heat-hint">Horizontal wischen oder Monat wählen. Tippe auf einen Tag für deine Einheiten.</p>
+        <div class="heat-month-stats"><h3 id="heatMonthTitle"></h3><div class="heat-stat-grid"><div><strong id="heatMonthActive">0</strong><small>Aktive Tage</small></div><div><strong id="heatMonthSets">0</strong><small>Kraftsätze</small></div><div><strong id="heatMonthRun">0 km</strong><small>Laufen</small></div><div><strong id="heatMonthBike">0 km</strong><small>Radfahren</small></div></div></div>
+        <section id="heatDayDetail" class="history-day-detail" hidden aria-label="Ausgewählter Kalendertag"><div class="day-detail-header"><div><p class="eyebrow">TRAININGSTAG</p><h3 id="heatDayTitle"></h3></div><button id="heatDayClose" type="button" class="day-close" aria-label="Kalendertag schließen">×</button></div><div id="heatDaySessions" class="day-sessions"></div></section>
+      </article>
+      <p class="history-footnote">Die Farbstufen zeigen die Anzahl erfasster Einheiten, nicht die körperliche Belastung. Oberkörper und Leg Day zählen jeweils einmal pro Tag.</p>
       <div class="section-heading history-heading history-section-heading"><div><p class="eyebrow">DEINE EINHEITEN</p><h2>Trainingsverlauf</h2></div><span id="historyCount" class="muted"></span></div>
       <div id="historyFilters" class="history-filters" role="group" aria-label="Sportart filtern"><button type="button" class="active" data-filter="all" aria-pressed="true">Alle</button><button type="button" class="" data-filter="fitness" aria-pressed="false">Kraft</button><button type="button" class="" data-filter="run" aria-pressed="false">Laufen</button><button type="button" class="" data-filter="bike" aria-pressed="false">Rad</button></div>
       <div id="historyPeriods" class="history-periods" role="group" aria-label="Zeitraum filtern"><button type="button" class="active" data-period="all" aria-pressed="true">Gesamt</button><button type="button" class="" data-period="week" aria-pressed="false">Gewählte Woche</button><button type="button" class="" data-period="month" aria-pressed="false">Diesen Monat</button></div>
@@ -148,11 +169,11 @@
       </div>
     </article></template>
 
-  <script src="auth.js?v=31" defer></script>
-  <script src="fitness-utils.js?v=31" defer></script>
-  <script src="history.js?v=31" defer></script>
-  <script src="app.js?v=31" defer></script>
-  <script src="fix.js?v=31" defer></script>
-  <script src="ux.js?v=31" defer></script>
+  <script src="auth.js?v=32" defer></script>
+  <script src="fitness-utils.js?v=32" defer></script>
+  <script src="history.js?v=32" defer></script>
+  <script src="app.js?v=32" defer></script>
+  <script src="fix.js?v=32" defer></script>
+  <script src="ux.js?v=32" defer></script>
 </body>
 </html>

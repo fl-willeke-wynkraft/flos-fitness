@@ -105,6 +105,43 @@
     if (!Array.isArray(state.setChecks.items[id])) state.setChecks.items[id] = [];
     return state.setChecks.items[id];
   }
+
+  function renderCoach(card,exercise,progression) {
+    const advice=FlosFitnessUtils.exerciseRecommendation(state.logs,exercise.id,today(),progression);
+    const panel=document.createElement('aside');panel.className='coach-panel';
+    panel.dataset.kind=advice.kind;
+    const label=document.createElement('span');label.className='coach-kicker';label.textContent='NÄCHSTE EINHEIT';
+    const title=document.createElement('strong');title.className='coach-target';
+    const detail=document.createElement('p');detail.className='coach-description';
+    if(advice.kind==='new'){
+      title.textContent='Erst eine Basis aufbauen';
+      detail.textContent='Erfasse deine erste Einheit. Danach erhältst du einen Vorschlag aus deinen eigenen Satzwerten.';
+    }else if(advice.kind==='reps'){
+      title.textContent=advice.minReps+'–'+advice.maxReps+' Wdh. pro Satz';
+      detail.textContent='Orientierung an deinen letzten Trainingstagen. Technik und kontrollierte Wiederholungen zuerst.';
+    }else{
+      title.textContent=formatKg(advice.weight)+' kg · '+advice.minReps+'–'+advice.maxReps+' Wdh.';
+      if(advice.kind==='increase'){
+        detail.textContent='Drei vergleichbare Trainingstage mit mindestens zwei Sätzen à 12 Wdh. oder mehr. Nur erhöhen, wenn die nächste kleine Gewichtsstufe verfügbar ist und die Technik stimmt; sonst bisheriges Gewicht halten.';
+      }else if(advice.sessions<3){
+        detail.textContent='Noch '+(3-advice.sessions)+' vergleichbare '+(3-advice.sessions===1?'Einheit':'Einheiten')+' für einen belastbareren Steigerungsvorschlag. Gewicht zunächst halten.';
+      }else{
+        detail.textContent='Gewicht zunächst halten und Wiederholungen kontrolliert steigern. Für einen Erhöhungsvorschlag müssen drei vergleichbare Tage stabil sein.';
+      }
+      if(advice.readyMarker&&advice.kind==='hold')detail.textContent+=' Deine Hoch-Marker bleiben unabhängig davon erhalten.';
+    }
+    const count=document.createElement('span');count.className='coach-basis';count.textContent=advice.sessions+' / 3 Trainingstage als Basis · unverbindlich';
+    panel.append(label,title,detail,count);
+    card.querySelector('.progression-box').before(panel);
+  }
+  function refreshCoach(id){
+    const card=document.querySelector('.exercise-card[data-id="'+id+'"]');
+    const exercise=plan.find(item=>item.id===id);
+    if(!card||!exercise)return;
+    card.querySelector('.coach-panel')?.remove();
+    renderCoach(card,exercise,getProgression(id));
+  }
+
   function renderExercises() {
     els.exerciseCards.textContent = "";
     const workout = localStorage.getItem("flos-fitness-workout-v1") === "legs" ? "legs" : "upper";
@@ -152,6 +189,7 @@
       if (exercise.coaching) { const note=document.createElement("span"); note.className="coaching-note"; note.textContent=exercise.coaching; summary.append(note); }
       progress.append(summary, action);
       progress.classList.toggle("ready", ready);
+      renderCoach(card,exercise,progression);
       const sets = card.querySelector(".sets");
       const last = state.logs.filter(log => log.type === "fitness" && log.exerciseId === exercise.id && log.date < today() && Array.isArray(log.sets)).sort((a,b) => String(b.date).localeCompare(String(a.date)))[0];
       const draftSets = Array.isArray(state.draft[exercise.id]) ? state.draft[exercise.id] : exercise.sets;
@@ -237,6 +275,7 @@
 
     const card = document.querySelector(`[data-id="${id}"]`);
     if (card) card.classList.add("done");
+    refreshCoach(id);
     renderDashboard();
     renderInsights();
     renderLogs();
@@ -410,5 +449,5 @@
     finally{event.target.value='';}
   }
   function resetData() { if (!confirm("Alle lokalen Daten zurücksetzen?")) return; localStorage.removeItem(STORE_KEY); location.reload(); }
-  function registerServiceWorker() { if ("serviceWorker" in navigator) { navigator.serviceWorker.register("service-worker.js?v=31").catch((error) => console.warn("Service Worker konnte nicht registriert werden.", error)); } }
+  function registerServiceWorker() { if ("serviceWorker" in navigator) { navigator.serviceWorker.register("service-worker.js?v=32").catch((error) => console.warn("Service Worker konnte nicht registriert werden.", error)); } }
 })();

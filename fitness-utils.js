@@ -451,7 +451,136 @@
     return changed;
   }
 
-  const utils = Object.freeze({ normalizeExerciseLabels, countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup, choiceGroups, groupWorkoutExercises, formatDateField, migrateTricepsMachine20261203, historyDateShift, historyWeekStart, historyIsReference, historyRecords, historySets, VOLUME_WEIGHTS, volumeWeight, calculateTrainingVolume, recalculateVolumeFields, historyVolume, historyDistance, historyPace, historySpeed, historyOverview, historyVolumeComparison, historyWeekSelection, historyTimeline, historySeries });
+
+  // v32: conservative, explainable recommendations. No draft or marker is changed.
+  function exerciseRecommendation(logs,id,asOf,progression={}) {
+    const dates=new Map();
+    for(const log of historyRecords(logs,asOf)){
+      if(log.type!=='fitness'||log.exerciseId!==id||historyIsReference(log))continue;
+      const sets=historySets(log);
+      if(!sets.length)continue;
+      if(!dates.has(log.date))dates.set(log.date,sets);
+    }
+    const sessions=[...dates].sort(([a],[b])=>b.localeCompare(a)).slice(0,3).map(([date,sets])=>({date,sets}));
+    if(!sessions.length)return {kind:'new',sessions:0};
+    const latest=sessions[0].sets;
+    if(id==='abs'){
+      const minimum=Math.min(...latest.map(s=>Number(s.reps)));
+      const goal=Math.min(25,Math.max(1,minimum+(sessions.length>=2?1:0)));
+      return {kind:'reps',sessions:sessions.length,weight:null,minReps:goal,maxReps:Math.min(30,goal+2)};
+    }
+    // A representative working weight must have at least two recorded sets.
+    const weights=new Map();
+    latest.forEach(s=>weights.set(Number(s.kg),(weights.get(Number(s.kg))||0)+1));
+    const repeated=[...weights].filter(([,n])=>n>=2).sort((a,b)=>b[0]-a[0]);
+    const weight=repeated.length?repeated[0][0]:Number(latest[0].kg);
+    const valid=sessions.map(session=>session.sets.filter(s=>Number(s.kg)===weight));
+    const sameWeight=valid.every(sets=>sets.length>=2);
+    const allReady=sessions.length===3&&sameWeight&&valid.every(sets=>sets.every(s=>Number(s.reps)>=12));
+    // Keep an increase under 5% of the effective weight whenever possible.
+    // 0.5 kg is the minimum step supported by the current input. For machines
+    // the suggested numerical target is conditional on availability.
+    const effective=volumeWeight(id,weight);
+    const ratio=id==='bd'?2:1;
+    const maxStep=Math.floor((effective*.05/ratio)*2+1e-8)/2;
+    const step=Math.min(2.5,maxStep);
+    if(allReady&&step>=.5&&Number(progression?.referenceWeight||0)<=weight){
+      return {kind:'increase',sessions:3,weight:Math.round((weight+step)*2)/2,previousWeight:weight,minReps:10,maxReps:12};
+    }
+    const latestWorking=valid[0];
+    const min=Math.min(...latestWorking.map(s=>Number(s.reps)));
+    const low=min<8?Math.max(1,min):min<10?Math.min(10,min+1):10;
+    const high=min<10?Math.min(12,low+2):12;
+    return {kind:'hold',sessions:sessions.length,weight,minReps:low,maxReps:high,readyMarker:Number(progression?.markers)>=3};
+  }
+
+  function runDistanceBand(distance) {
+    if(distance<=0)return null;
+    if(distance<3)return {id:'short',label:'unter 3 km'};
+    if(distance<5)return {id:'3-5',label:'3 bis unter 5 km'};
+    if(distance<10)return {id:'5-10',label:'5 bis unter 10 km'};
+    if(distance<20)return {id:'10-20',label:'10 bis unter 20 km'};
+    return {id:'20plus',label:'ab 20 km'};
+  }
+  // Records are computed from real logs, with separate date buckets. The first
+  // measurement establishes a baseline, and ties never create a new record.
+  function trainingRecords(logs,asOf) {
+    const actual=historyRecords(logs,asOf).filter(l=>!historyIsReference(l));
+    const series=new Map();
+    function point(key,sport,exerciseId,metric,label,unit,direction,date,value){
+      if(!Number.isFinite(value)||value<=0)return;
+      if(!series.has(key))series.set(key,{key,sport,exerciseId,metric,label,unit,direction,days:new Map()});
+      const s=series.get(key),old=s.days.get(date);
+      if(old===undefined||(direction==='min'?value<old:value>old))s.days.set(date,value);
+    }
+    for(const l of actual){
+      if(l.type==='fitness'){
+        const sets=historySets(l),id=l.exerciseId;
+        if(!sets.length||typeof id!=='string')continue;
+        if(id!=='abs')point(id+':weight','fitness',id,'weight','Höchstes Eingabegewicht','kg','max',l.date,Math.max(...sets.map(s=>Number(s.kg))));
+        point(id+':volume','fitness',id,'volume','Übungsvolumen','kg','max',l.date,historyVolume(l));
+        if(id==='abs')point(id+':reps','fitness',id,'reps','Wiederholungen gesamt','Wdh.','max',l.date,sets.reduce((n,s)=>n+Number(s.reps),0));
+      }else if(l.type==='run'){
+        const distance=historyDistance(l),band=runDistanceBand(distance);
+        point('run:distance','run',null,'distance','Längster Lauf','km','max',l.date,distance);
+        if(band&&positiveNumber(l.minutes))point('run:pace:'+band.id,'run',null,'pace','Beste Pace · '+band.label,'min/km','min',l.date,historyPace(l));
+      }else if(l.type==='bike'){
+        point('bike:distance','bike',null,'distance','Längste Fahrt','km','max',l.date,historyDistance(l));
+        // Exclude incomplete reference-speed entries and very short bursts.
+        if(Number(l.minutes)>=10)point('bike:speed','bike',null,'speed','Bestes Ø-Tempo · ab 10 min','km/h','max',l.date,historySpeed(l));
+      }
+    }
+    const best=[],events=[];
+    for(const {days,...meta} of series.values()){
+      let previous=null;
+      for(const [date,value] of [...days].sort(([a],[b])=>a.localeCompare(b))){
+        const better=previous===null||(meta.direction==='min'?value<previous.value-1e-8:value>previous.value+1e-8);
+        if(!better)continue;
+        const record={...meta,date,value,previousValue:previous?.value??null,baseline:previous===null};
+        if(previous!==null)events.push(record);
+        previous=record;
+      }
+      if(previous)best.push(previous);
+    }
+    const sort=(a,b)=>b.date.localeCompare(a.date)||a.key.localeCompare(b.key);
+    best.sort(sort);events.sort(sort);
+    return {best,events,trainingDays:new Set(actual.map(l=>l.date)).size};
+  }
+  // The heatmap encodes logged sessions, not physiological effort. A strength
+  // workout group counts once per day; every cardio log counts individually.
+  function trainingYear(logs,year,asOf,legIds=[]) {
+    const y=Number(year);
+    if(!Number.isInteger(y)||y<1900||y>9998)throw Error('Invalid calendar year');
+    const start=String(y).padStart(4,'0')+'-01-01',end=String(y).padStart(4,'0')+'-12-31';
+    const first=historyWeekStart(start),last=historyDateShift(historyWeekStart(end),6);
+    const byDate=new Map(),legs=new Set(legIds);
+    for(const log of historyRecords(logs,asOf)){
+      if(historyIsReference(log)||log.date<start||log.date>end)continue;
+      let d=byDate.get(log.date);
+      if(!d){d={date:log.date,groups:new Set(),types:new Set(),sets:0,runDistance:0,bikeDistance:0};byDate.set(log.date,d);}
+      d.types.add(log.type);
+      if(log.type==='fitness'){
+        d.groups.add(legs.has(log.exerciseId)?'legs':'upper');d.sets+=historySets(log).length;
+      }else{
+        // A log is one cardio session, even if another log has the same date.
+        d.groups.add(log.type+':'+d.groups.size);
+        if(log.type==='run')d.runDistance+=historyDistance(log);
+        else d.bikeDistance+=historyDistance(log);
+      }
+    }
+    const days=[],months=Array.from({length:12},(_,i)=>({month:i+1,activeDays:0,sessions:0,sets:0,runDistance:0,bikeDistance:0}));
+    for(let date=first;date<=last;date=historyDateShift(date,1)){
+      const inYear=date>=start&&date<=end,source=byDate.get(date);
+      const day={date,inYear,future:date>asOf,sessions:source?.groups.size||0,types:source?[...source.types]:[],sets:source?.sets||0,runDistance:source?.runDistance||0,bikeDistance:source?.bikeDistance||0};
+      days.push(day);
+      if(inYear&&day.sessions){
+        const m=months[Number(date.slice(5,7))-1];m.activeDays++;m.sessions+=day.sessions;m.sets+=day.sets;m.runDistance+=day.runDistance;m.bikeDistance+=day.bikeDistance;
+      }
+    }
+    return {year:y,days,months,activeDays:months.reduce((sum,m)=>sum+m.activeDays,0),sessions:months.reduce((sum,m)=>sum+m.sessions,0)};
+  }
+
+  const utils = Object.freeze({ exerciseRecommendation, runDistanceBand, trainingRecords, trainingYear, normalizeExerciseLabels, countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup, choiceGroups, groupWorkoutExercises, formatDateField, migrateTricepsMachine20261203, historyDateShift, historyWeekStart, historyIsReference, historyRecords, historySets, VOLUME_WEIGHTS, volumeWeight, calculateTrainingVolume, recalculateVolumeFields, historyVolume, historyDistance, historyPace, historySpeed, historyOverview, historyVolumeComparison, historyWeekSelection, historyTimeline, historySeries });
   root.FlosFitnessUtils = utils;
   if (typeof module !== 'undefined' && module.exports) module.exports = utils;
 })(typeof window !== 'undefined' ? window : globalThis);

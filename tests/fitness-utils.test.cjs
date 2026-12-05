@@ -282,3 +282,59 @@ assert.equal(JSON.stringify(legacyLabels.logs.map(({title,...rest})=>rest)),labe
 assert.equal(normalizeExerciseLabels(legacyLabels),false);
 assert.equal(normalizeExerciseLabels(null),false);
 console.log('Exercise display label migration tests passed.');
+
+const {exerciseRecommendation,trainingRecords,trainingYear,runDistanceBand}=require('../fitness-utils.js');
+const testSets=(kg,reps)=>[{kg,reps},{kg,reps},{kg,reps}];
+const coachLogs=['2026-11-25','2026-11-28','2026-12-02'].map((date,i)=>({id:'c'+i,type:'fitness',date,exerciseId:'bd',sets:testSets(15,12)}));
+const coachOriginal=JSON.stringify(coachLogs);
+assert.equal(exerciseRecommendation([], 'bd','2026-12-05').kind,'new');
+assert.equal(exerciseRecommendation(coachLogs.slice(0,1),'bd','2026-12-05').kind,'hold');
+assert.equal(exerciseRecommendation(coachLogs,'bd','2026-12-05').kind,'increase');
+assert.equal(exerciseRecommendation(coachLogs,'bd','2026-12-05').weight,16);
+assert.equal(exerciseRecommendation(coachLogs,'bd','2026-12-05',{referenceWeight:20}).kind,'hold');
+const reducedCoach=coachLogs.map((l,i)=>i===2?{...l,sets:testSets(15,8)}:l);
+assert.equal(exerciseRecommendation(reducedCoach,'bd','2026-12-05').kind,'hold');
+assert.equal(exerciseRecommendation(reducedCoach,'bd','2026-12-05').minReps,9);
+assert.equal(exerciseRecommendation([...coachLogs.slice(0,2),{...coachLogs[1]}],'bd','2026-12-05').sessions,2);
+assert.equal(exerciseRecommendation(coachLogs,'bd','2026-11-29').sessions,2);
+assert.equal(exerciseRecommendation([{type:'fitness',date:'2026-12-01',exerciseId:'abs',sets:testSets(0,14)}],'abs','2026-12-05').kind,'reps');
+assert.equal(JSON.stringify(coachLogs),coachOriginal);
+const recordLogs=[
+ ...coachLogs,
+ {type:'fitness',date:'2026-12-03',exerciseId:'bd',sets:testSets(17.5,12)},
+ {type:'fitness',date:'2026-12-04',exerciseId:'bd',sets:testSets(17.5,12)},
+ {type:'run',date:'2026-11-27',distance:5,minutes:32},
+ {type:'run',date:'2026-12-01',distance:5,minutes:30},
+ {type:'run',date:'2026-12-02',distance:2,minutes:8},
+ {type:'run',date:'2026-12-03',distance:5,minutes:20,note:'Aus deinem bisherigen Plan übernommen.'},
+ {type:'bike',date:'2026-12-01',distance:20,minutes:40},
+ {type:'bike',date:'2026-12-02',distance:4,minutes:5},
+ {type:'fitness',date:'2026-12-03',exerciseId:'legpress',sets:testSets(100,10)},
+ {type:'fitness',date:'2026-12-03',exerciseId:'row',sets:testSets(40,10)},
+ {type:'run',date:'2026-12-03',distance:6,minutes:36}
+];
+const records=trainingRecords(recordLogs,'2026-12-05');
+assert.equal(records.best.find(r=>r.key==='bd:weight').value,17.5);
+assert.equal(records.events.filter(r=>r.key==='bd:weight').length,1);
+assert.equal(records.events.find(r=>r.key==='bd:weight').date,'2026-12-03');
+assert.equal(records.best.find(r=>r.key==='bd:volume').value,1980);
+assert.equal(records.best.find(r=>r.key==='run:pace:5-10').value,6);
+assert.equal(records.events.filter(r=>r.key==='run:pace:5-10').length,1);
+assert.equal(records.best.find(r=>r.key==='run:pace:short').value,4);
+assert.equal(records.best.find(r=>r.key==='bike:speed').value,30);
+assert.equal(trainingRecords([], '2026-12-05').best.length,0);
+assert.equal(runDistanceBand(5).id,'5-10');
+assert.equal(runDistanceBand(10).id,'10-20');
+const yr=trainingYear(recordLogs,2026,'2026-12-05',['legpress']);
+assert.equal(yr.days.length%7,0);
+assert.equal(yr.days.filter(d=>d.inYear).length,365);
+assert.equal(yr.days.find(d=>d.date==='2026-12-03').sessions,3);
+assert.equal(yr.days.find(d=>d.date==='2026-12-03').sets,9);
+assert.equal(yr.days.find(d=>d.date==='2026-12-03').runDistance,6);
+assert.equal(yr.days.find(d=>d.date==='2026-12-06').future,true);
+assert.equal(yr.months[11].activeDays,4);
+assert.equal(yr.months[11].runDistance,13);
+assert.equal(yr.months[11].bikeDistance,24);
+assert.equal(trainingYear([],2024,'2026-12-05').days.filter(d=>d.inYear).length,366);
+assert.equal(trainingYear([],2026,'2026-12-05').activeDays,0);
+console.log('Coach, record detection and year calendar regression tests passed.');

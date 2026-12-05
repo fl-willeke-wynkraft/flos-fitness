@@ -1,0 +1,100 @@
+const assert=require('node:assert/strict');
+const http=require('node:http');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {spawn}=require('node:child_process');
+const root=path.resolve(__dirname,'..');
+const port=18732,driverPort=18733;
+const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.jpeg':'image/jpeg'};
+const server=http.createServer(async(req,res)=>{
+  try{
+    const url=new URL(req.url,'http://127.0.0.1');
+    const file=path.resolve(root,'.'+(url.pathname==='/'?'/index.html':url.pathname));
+    if(!file.startsWith(root+path.sep))throw Error('path');
+    const data=await fs.readFile(file);res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});res.end(data);
+  }catch{res.writeHead(404);res.end();}
+});
+const driver=spawn(process.env.CHROMEDRIVER||'chromedriver',['--port='+driverPort,'--allowed-ips=127.0.0.1'],{stdio:['ignore','ignore','inherit']});
+let driverError=null;driver.on('error',e=>driverError=e);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function api(method,endpoint,body){
+  const response=await fetch('http://127.0.0.1:'+driverPort+endpoint,{method,headers:{'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  const result=await response.json();
+  if(!response.ok||result.value?.error)throw Error(JSON.stringify(result.value));
+  return result.value;
+}
+async function waitFor(fn,message,tries=80){
+  let error;
+  for(let i=0;i<tries;i++){try{const result=await fn();if(result)return result;}catch(e){error=e;}await sleep(100);}
+  throw Error(message+(error?' '+error.message:''));
+}
+async function testWidth(width){
+  const options={args:['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-notifications'],mobileEmulation:{deviceMetrics:{width,height:852,pixelRatio:3,touch:true,mobile:true}}};
+  if(process.env.CHROME_BIN)options.binary=process.env.CHROME_BIN;
+  const session=await api('POST','/session',{capabilities:{alwaysMatch:{browserName:'chrome','goog:chromeOptions':options,'goog:loggingPrefs':{browser:'ALL'}}}});
+  const id=session.sessionId,base='/session/'+id;
+  const exec=(script,args=[])=>api('POST',base+'/execute/sync',{script,args});
+  const click=async selector=>{
+    const el=await api('POST',base+'/element',{using:'css selector',value:selector});
+    await api('POST',base+'/element/'+el['element-6066-11e4-a52e-4f735466cecf']+'/click',{});
+  };
+  const page=async()=>api('POST',base+'/url',{url:'http://127.0.0.1:'+port+'/'});
+  try{
+    await page();
+    await waitFor(()=>exec("return !!window.FlosFitnessHistory&&!!document.querySelector('.exercise-card')"),'App did not initialize');
+    // Real fixture state, unrelated to user data. Authenticate through normal form.
+    await exec("const today=new Date();const day=n=>{const d=new Date(today);d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};const logs=[-12,-8,-4].map((n,i)=>({id:'b'+i,type:'fitness',date:day(n),exerciseId:'bd',title:'Bankdrücken',sets:[{kg:15,reps:12},{kg:15,reps:12},{kg:15,reps:12}],volume:0}));logs.push({id:'p0',type:'fitness',date:day(-6),exerciseId:'legpress',title:'Beinpresse',sets:[{kg:100,reps:10}],volume:0},{id:'p1',type:'fitness',date:day(-2),exerciseId:'legpress',title:'Beinpresse',sets:[{kg:107,reps:10}],volume:0},{id:'r',type:'run',date:day(-1),title:'Zone 2',distance:5,minutes:30});localStorage.setItem('flos-fitness:v4',JSON.stringify({logs,progression:{bd:{markers:2,referenceWeight:15}},draft:{bd:[{kg:15,reps:12},{kg:15,reps:12},{kg:15,reps:12}]},tricepsMachineMigration20261203:true}));localStorage.setItem('flos-fitness-motivation-seen-v13',day(0));");
+    await page();
+    await waitFor(()=>exec("return !!document.querySelector('.coach-panel')"),'Coach missing');
+    await exec("document.querySelector('#loginPassword').value='fixture-only-long-passphrase';document.querySelector('#loginConfirm').value='fixture-only-long-passphrase';document.querySelector('#loginForm').requestSubmit()");
+    await waitFor(()=>exec("return !document.body.classList.contains('auth-locked')"),'Passphrase setup failed');
+    await waitFor(()=>exec("return document.querySelector('.exercise-card[data-id=bd] .coach-panel')?.dataset.kind==='increase'"),'Coach did not calculate suggestion');
+    assert.match(await exec("return document.querySelector('.exercise-card[data-id=bd] .coach-target').textContent"),/16 kg/);
+    const rawBefore=await exec("return localStorage.getItem('flos-fitness:v4')");
+    await click('.mode-card[data-mode=history]');
+    await waitFor(()=>exec("return document.querySelector('#historyView').classList.contains('active-view')&&document.querySelectorAll('#heatGrid button').length>=364"),'History did not initialize');
+    assert.ok(await exec("return document.querySelectorAll('#historyRecords .record-card').length>=2"));
+    await click('#historyRecordMode button[data-record-mode=best]');
+    await click('#historyRecordFilters button[data-record-sport=run]');
+    assert.equal(await exec("return document.querySelectorAll('#historyRecords .record-card.run').length"),2);
+    await click('#historyRecordFilters button[data-record-sport=all]');
+    const activeDate=await exec("return JSON.parse(localStorage.getItem('flos-fitness:v4')).logs.find(l=>l.id==='r').date");
+    // Select the month first so the target lies within the horizontal calendar viewport.
+    await exec("const s=document.querySelector('#heatMonth');s.value=String(Number(arguments[0].slice(5,7)));s.dispatchEvent(new Event('change',{bubbles:true}));",[activeDate]);
+    await waitFor(()=>exec("return document.querySelector('#heatGrid button[data-date=\"'+arguments[0]+'\"]')?.dataset.level==='1'",[activeDate]),'Heatmap session count incorrect');
+    await exec("document.querySelector('#heatGrid button[data-date=\"'+arguments[0]+'\"]').scrollIntoView({block:'center',inline:'center'})",[activeDate]);
+    await click('#heatGrid button[data-date="'+activeDate+'"]');
+    await waitFor(()=>exec("return !document.querySelector('#heatDayDetail').hidden&&document.querySelector('#heatDaySessions').textContent.includes('Zone 2')"),'Heatmap day detail failed');
+    await click('#heatDayClose');
+    assert.equal(await exec("return document.querySelector('#heatDayDetail').hidden"),true);
+    if(await exec("return !document.querySelector('#historyWeekPrevious').disabled")){
+      await click('#historyWeekPrevious');
+      assert.equal(await exec("return document.querySelector('#historyWeekLabel').textContent"),'Vergangene Woche');
+      await click('#historyWeekNext');
+    }
+    assert.equal(await exec("return localStorage.getItem('flos-fitness:v4')"),rawBefore,'Browsing history must not change raw storage');
+    assert.equal(await exec("return document.documentElement.scrollWidth<=window.innerWidth+1"),true,'Horizontal document overflow in history at '+width);
+    await click('.mode-card[data-mode=run]');
+    const centered=await exec("const f=document.querySelector('#runDate').parentElement.getBoundingClientRect(),v=document.querySelector('#runDateDisplay').getBoundingClientRect();return Math.abs(f.y+f.height/2-v.y-v.height/2)<1&&Math.abs(f.x+f.width/2-v.x-v.width/2)<1");
+    assert.equal(centered,true,'Run date centering at '+width);
+    await click('.mode-card[data-mode=bike]');
+    assert.equal(await exec("const f=document.querySelector('#bikeDate').parentElement.getBoundingClientRect(),v=document.querySelector('#bikeDateDisplay').getBoundingClientRect();return Math.abs(f.y+f.height/2-v.y-v.height/2)<1&&Math.abs(f.x+f.width/2-v.x-v.width/2)<1"),true);
+    await click('.mode-card[data-mode=fitness]');
+    assert.equal(await exec("return document.documentElement.scrollWidth<=window.innerWidth+1"),true,'Horizontal fitness overflow at '+width);
+    // Verify a real exercise save does not alter the raw entered kg convention.
+    await exec("const c=document.querySelector('.exercise-card[data-id=bd]');if(c.classList.contains('is-collapsed'))c.querySelector('.exercise-toggle').click()");
+    await click('.exercise-card[data-id=bd] .done-button');
+    await waitFor(()=>exec("return JSON.parse(localStorage.getItem('flos-fitness:v4')).logs.some(l=>l.exerciseId==='bd'&&l.id.startsWith('b')===false&&l.sets[0].kg===15&&l.volume===1800)"),'Exercise save / volume incorrect');
+    const logs=await api('POST',base+'/log',{type:'browser'});
+    const errors=logs.filter(l=>l.level==='SEVERE'&&!/favicon.ico|Failed to load resource.*404/.test(l.message));
+    assert.deepEqual(errors,[],'Browser console errors');
+    console.log('PASS mobile Chromium '+width+'px: login, coach, records, year heatmap, date geometry, history navigation, save and raw data retention');
+  }finally{await api('DELETE',base).catch(()=>{});}
+}
+(async()=>{
+  await new Promise(resolve=>server.listen(port,'127.0.0.1',resolve));
+  try{
+    await waitFor(async()=>{if(driverError)throw driverError;const result=await api('GET','/status');return result.ready;},'ChromeDriver unavailable');
+    for(const width of [320,393,430])await testWidth(width);
+  }finally{server.close();driver.kill();}
+})().catch(err=>{console.error(err);process.exitCode=1;});
