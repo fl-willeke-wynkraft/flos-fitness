@@ -81,7 +81,7 @@
     document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncDateFields();});
     syncDateFields();
   }
-  function loadState() { try { const raw = localStorage.getItem(STORE_KEY); if (raw) { const stored = JSON.parse(raw); if (stored && Array.isArray(stored.logs) && stored.progression && typeof stored.progression === 'object' && stored.draft && typeof stored.draft === 'object') { const correction=correctTricepsClassification(stored); for (const exercise of plan) { if (!Array.isArray(stored.draft[exercise.id]) || (LEG_EXERCISE_IDS.has(exercise.id) && stored.draft[exercise.id].every(set => Number(set?.kg) === 0) && !stored.logs.some(log => log.type === "fitness" && log.exerciseId === exercise.id))) stored.draft[exercise.id] = exercise.sets.map(set => ({ ...set })); if (!stored.progression[exercise.id]) stored.progression[exercise.id] = { markers: countExclamationMarks(exercise.note), confirmedIncreases: 0, referenceWeight: getPlanReferenceWeight(exercise), baseVolume: getPlannedVolume(exercise), bestVolume: getPlannedVolume(exercise) }; stored.progression[exercise.id].increases = FlosFitnessUtils.countActualIncreases(stored.logs, exercise.id); if (!Number.isFinite(Number(stored.progression[exercise.id].confirmedIncreases))) stored.progression[exercise.id].confirmedIncreases = Number(stored.progression[exercise.id].increases) || 0; if (!Number.isFinite(Number(stored.progression[exercise.id].referenceWeight)) || Number(stored.progression[exercise.id].referenceWeight) <= 0) { const historicWeight = getLatestWorkingWeight(stored.logs, exercise.id); const plannedWeight = getPlanReferenceWeight(exercise); if (historicWeight > 0) stored.progression[exercise.id].referenceWeight = historicWeight; else if (plannedWeight > 0) stored.progression[exercise.id].referenceWeight = plannedWeight; } } if(correction.changed){try{localStorage.setItem(STORE_KEY,JSON.stringify(stored));}catch(error){console.warn("Umbuchung konnte noch nicht dauerhaft gespeichert werden",error);}} return stored; } } } catch (error) { console.warn("State konnte nicht geladen werden", error); } return { logs: seedLogs, tricepsMachineMigration20261203:true, progression: Object.fromEntries(plan.map((exercise) => [exercise.id, { markers: countExclamationMarks(exercise.note), increases: 0, confirmedIncreases: 0, referenceWeight: getPlanReferenceWeight(exercise), baseVolume: getPlannedVolume(exercise), bestVolume: getPlannedVolume(exercise) }])), draft: Object.fromEntries(plan.map((exercise) => [exercise.id, exercise.sets.map((set) => ({ ...set }))])) }; }
+  function loadState() { try { const raw = localStorage.getItem(STORE_KEY); if (raw) { const stored = JSON.parse(raw); if (stored && Array.isArray(stored.logs) && stored.progression && typeof stored.progression === 'object' && stored.draft && typeof stored.draft === 'object') { const correction=correctTricepsClassification(stored); for (const exercise of plan) { if (!Array.isArray(stored.draft[exercise.id]) || (LEG_EXERCISE_IDS.has(exercise.id) && stored.draft[exercise.id].every(set => Number(set?.kg) === 0) && !stored.logs.some(log => log.type === "fitness" && log.exerciseId === exercise.id))) stored.draft[exercise.id] = exercise.sets.map(set => ({ ...set })); if (!stored.progression[exercise.id]) stored.progression[exercise.id] = { markers: countExclamationMarks(exercise.note), confirmedIncreases: 0, referenceWeight: getPlanReferenceWeight(exercise), baseVolume: getPlannedVolume(exercise), bestVolume: getPlannedVolume(exercise) }; stored.progression[exercise.id].increases = FlosFitnessUtils.countActualIncreases(stored.logs, exercise.id); if (!Number.isFinite(Number(stored.progression[exercise.id].confirmedIncreases))) stored.progression[exercise.id].confirmedIncreases = Number(stored.progression[exercise.id].increases) || 0; if (!Number.isFinite(Number(stored.progression[exercise.id].referenceWeight)) || Number(stored.progression[exercise.id].referenceWeight) <= 0) { const historicWeight = getLatestWorkingWeight(stored.logs, exercise.id); const plannedWeight = getPlanReferenceWeight(exercise); if (historicWeight > 0) stored.progression[exercise.id].referenceWeight = historicWeight; else if (plannedWeight > 0) stored.progression[exercise.id].referenceWeight = plannedWeight; } } const volumeUpdated=FlosFitnessUtils.recalculateVolumeFields(stored,plan); if(correction.changed||volumeUpdated){try{localStorage.setItem(STORE_KEY,JSON.stringify(stored));}catch(error){console.warn("Abgeleitete Trainingsdaten konnten noch nicht dauerhaft gespeichert werden",error);}} return stored; } } } catch (error) { console.warn("State konnte nicht geladen werden", error); } return { logs: seedLogs, tricepsMachineMigration20261203:true, progression: Object.fromEntries(plan.map((exercise) => [exercise.id, { markers: countExclamationMarks(exercise.note), increases: 0, confirmedIncreases: 0, referenceWeight: getPlanReferenceWeight(exercise), baseVolume: getPlannedVolume(exercise), bestVolume: getPlannedVolume(exercise) }])), draft: Object.fromEntries(plan.map((exercise) => [exercise.id, exercise.sets.map((set) => ({ ...set }))])) }; }
   function saveState() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (error) { console.error('Speichern fehlgeschlagen', error); showMessage('Speichern fehlgeschlagen. Bitte Speicherplatz prüfen und Backup exportieren.'); } }
   function bindEvents() { els.modeCards.forEach((card) => card.addEventListener("click", () => switchMode(card.dataset.mode))); els.finishWorkout.addEventListener("click", finishWorkout); els.runForm.addEventListener("submit", saveRun); els.bikeForm.addEventListener("submit", saveBike); els.exportJson.addEventListener("click", exportJson); els.importJson.addEventListener("change", importJson); els.resetData.addEventListener("click", resetData);
     let deferredInstallPrompt = null; window.addEventListener("beforeinstallprompt", (event) => { event.preventDefault(); deferredInstallPrompt = event; els.installButton.hidden = false; }); els.installButton.addEventListener("click", async () => { if (!deferredInstallPrompt) return; deferredInstallPrompt.prompt(); await deferredInstallPrompt.userChoice; deferredInstallPrompt = null; els.installButton.hidden = true; }); }
@@ -213,7 +213,7 @@
     const exercise = plan.find((entry) => entry.id === id);
     const sets = (state.draft[id] || exercise.sets).map((set) => ({ kg: Number(set.kg) || 0, reps: Number(set.reps) || 0 }));
     if (!sets.some(set => set.reps > 0) || sets.some(set => !Number.isFinite(set.kg) || set.kg < 0 || !Number.isInteger(set.reps) || set.reps < 0)) { showMessage("Bitte gültige Satzwerte eintragen."); return; }
-    const volume = sets.reduce((sum, set) => sum + set.kg * set.reps, 0);
+    const volume = FlosFitnessUtils.calculateTrainingVolume(id,sets);
     const progression = getProgression(id);
     const currentWeight = getWorkingWeight(sets);
     const previousWeight = getPreviousWorkingWeight(id);
@@ -232,6 +232,7 @@
     }
 
     progression.increases = FlosFitnessUtils.countActualIncreases(state.logs, id);
+    FlosFitnessUtils.recalculateVolumeFields(state,plan,id);
     saveState();
 
     const card = document.querySelector(`[data-id="${id}"]`);
@@ -373,7 +374,7 @@
     const match = String(exercise.target || "").match(/([0-9]+(?:[.,][0-9]+)?)/);
     return match ? Number(match[1].replace(",", ".")) : 0;
   }
-  function getPlannedVolume(exercise) { return exercise.sets.reduce((sum, set) => sum + (set.kg || 0) * (set.reps || 0), 0); }
+  function getPlannedVolume(exercise) { return FlosFitnessUtils.calculateTrainingVolume(exercise.id,exercise.sets); }
   function countExclamationMarks(value = "") { return (value.match(/!/g) || []).length; }
   function formatDate(value) { const date = new Date(String(value) + 'T12:00:00'); return Number.isNaN(date.getTime()) ? 'Datum unbekannt' : new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" }).format(date); }
   function formatPace(value) { return FlosFitnessUtils.formatPace(value); }
@@ -397,6 +398,7 @@
         if(p.confirmedIncreases===undefined)p.confirmedIncreases=p.increases;
         if(!p.referenceWeight)p.referenceWeight=getLatestWorkingWeight(imported.logs,exercise.id)||getPlanReferenceWeight(exercise);
       }
+      FlosFitnessUtils.recalculateVolumeFields(imported,plan);
       if(!confirm('Geprüftes Backup mit '+imported.logs.length+' Einträgen importieren? Deine bisherigen lokalen Daten werden ersetzt. Exportiere sie vorher, falls du sie behalten möchtest.'))return;
       // localStorage.setItem is atomic on failure. Persist first, mutate live state only after success.
       localStorage.setItem(STORE_KEY,JSON.stringify(imported));
@@ -407,5 +409,5 @@
     finally{event.target.value='';}
   }
   function resetData() { if (!confirm("Alle lokalen Daten zurücksetzen?")) return; localStorage.removeItem(STORE_KEY); location.reload(); }
-  function registerServiceWorker() { if ("serviceWorker" in navigator) { navigator.serviceWorker.register("service-worker.js?v=29").catch((error) => console.warn("Service Worker konnte nicht registriert werden.", error)); } }
+  function registerServiceWorker() { if ("serviceWorker" in navigator) { navigator.serviceWorker.register("service-worker.js?v=30").catch((error) => console.warn("Service Worker konnte nicht registriert werden.", error)); } }
 })();

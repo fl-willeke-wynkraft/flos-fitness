@@ -116,7 +116,7 @@
         if(!ids.has(log.exerciseId))fail('unbekannte Übungs-ID');
         out.exerciseId=log.exerciseId;
         out.sets=sets(log.sets,'Sätze');
-        out.volume=out.sets.reduce((sum,s)=>sum+s.kg*s.reps,0);
+        out.volume=calculateTrainingVolume(out.exerciseId,out.sets);
         if(log.markersAtLog!=null)out.markersAtLog=number(log.markersAtLog,'Hoch-Marker',3,true);
         if(log.confirmedIncrease!=null)out.confirmedIncrease=increase(log.confirmedIncrease,'Steigerung');
       }else{
@@ -279,8 +279,48 @@
   function historySets(log) {
     return (Array.isArray(log?.sets)?log.sets:[]).filter(s=>s&&Number.isFinite(Number(s.kg))&&Number(s.kg)>=0&&Number.isFinite(Number(s.reps))&&Number(s.reps)>0);
   }
+  // Entered weights remain unchanged. Only derived training volume uses these conventions.
+  // EZ/short bar mass is provisional until the actual equipment weight is confirmed.
+  const VOLUME_WEIGHTS=Object.freeze({benchBar:20,bicepsBar:7.5,absBodyWeight:85});
+  const SPECIAL_VOLUME_IDS=Object.freeze(['bd','biceps','abs']);
+  function volumeWeight(exerciseId,enteredKg) {
+    const kg=Number(enteredKg);
+    if(!Number.isFinite(kg)||kg<0)return 0;
+    if(exerciseId==='bd')return VOLUME_WEIGHTS.benchBar+2*kg;
+    if(exerciseId==='biceps')return VOLUME_WEIGHTS.bicepsBar+kg;
+    if(exerciseId==='abs')return VOLUME_WEIGHTS.absBodyWeight;
+    return kg;
+  }
+  function calculateTrainingVolume(exerciseId,sets) {
+    return historySets({sets}).reduce((sum,set)=>sum+volumeWeight(exerciseId,set.kg)*Number(set.reps),0);
+  }
   function historyVolume(log) {
-    return historySets(log).reduce((sum,s)=>sum+Number(s.kg)*Number(s.reps),0);
+    return calculateTrainingVolume(log?.exerciseId,log?.sets);
+  }
+  // Derived values can be reconstructed from the unmodified raw sets every time.
+  // Re-running is idempotent and also handles older backups or future bar-weight corrections.
+  function recalculateVolumeFields(state,plan,onlyId=null) {
+    if(!state||!Array.isArray(state.logs)||!Array.isArray(plan))return false;
+    const ids=SPECIAL_VOLUME_IDS.filter(id=>!onlyId||id===onlyId);
+    let changed=false;
+    for(const id of ids){
+      const logs=state.logs.filter(log=>log?.type==='fitness'&&log.exerciseId===id&&Array.isArray(log.sets));
+      for(const log of logs){
+        const volume=calculateTrainingVolume(id,log.sets);
+        if(log.volume!==volume){log.volume=volume;changed=true;}
+      }
+      const progression=state.progression?.[id];
+      if(!progression||typeof progression!=='object')continue;
+      const exercise=plan.find(item=>item.id===id);
+      const planned=calculateTrainingVolume(id,exercise?.sets);
+      const earliest=logs.slice().sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))).find(log=>log.volume>0);
+      // The app originally initializes baseVolume from the plan; rederive that reference.
+      const base=planned>0?planned:earliest?.volume||0;
+      const best=logs.reduce((maximum,log)=>Math.max(maximum,log.volume),base);
+      if(progression.baseVolume!==base){progression.baseVolume=base;changed=true;}
+      if(progression.bestVolume!==best){progression.bestVolume=best;changed=true;}
+    }
+    return changed;
   }
   function historyDistance(log) {
     const distance=positiveNumber(log?.distance);
@@ -392,7 +432,7 @@
     return [...byDate].sort(([a],[b])=>a.localeCompare(b)).slice(-limit).map(([date,value])=>({date,value}));
   }
 
-  const utils = Object.freeze({ countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup, choiceGroups, groupWorkoutExercises, formatDateField, migrateTricepsMachine20261203, historyDateShift, historyWeekStart, historyIsReference, historyRecords, historySets, historyVolume, historyDistance, historyPace, historySpeed, historyOverview, historyVolumeComparison, historyWeekSelection, historyTimeline, historySeries });
+  const utils = Object.freeze({ countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup, choiceGroups, groupWorkoutExercises, formatDateField, migrateTricepsMachine20261203, historyDateShift, historyWeekStart, historyIsReference, historyRecords, historySets, VOLUME_WEIGHTS, volumeWeight, calculateTrainingVolume, recalculateVolumeFields, historyVolume, historyDistance, historyPace, historySpeed, historyOverview, historyVolumeComparison, historyWeekSelection, historyTimeline, historySeries });
   root.FlosFitnessUtils = utils;
   if (typeof module !== 'undefined' && module.exports) module.exports = utils;
 })(typeof window !== 'undefined' ? window : globalThis);

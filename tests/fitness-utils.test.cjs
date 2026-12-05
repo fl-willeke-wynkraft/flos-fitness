@@ -24,7 +24,7 @@ console.log('All Flo Fitness regression tests passed.');
 const { normalizeBackup } = require('../fitness-utils.js');
 const backup = { logs: [{ id:'id1', type:'fitness', date:'2026-10-05', exerciseId:'bd', title:'Training', sets:[{kg:20,reps:10}], volume:1 }, { id:'id2',type:'bike',date:'2026-10-05',title:'Referenz',speed:32.3 }], draft:{bd:[{kg:20,reps:10}]}, progression:{bd:{markers:2,referenceWeight:20}}, setChecks:{date:'2026-10-05',items:{bd:[true,null,false]}} };
 const normalized=normalizeBackup(backup,['bd']);
-assert.equal(normalized.logs[0].volume,200);
+assert.equal(normalized.logs[0].volume,600);
 assert.equal(normalized.logs[1].speed,32.3);
 assert.equal(normalized.setChecks.items.bd[1],false);
 assert.throws(()=>normalizeBackup({...backup,logs:[{...backup.logs[0],exerciseId:'__proto__'}]},['bd']),/unbekannte/);
@@ -124,8 +124,8 @@ const week=historyOverview(hist,'2026-12-04');
 assert.equal(week.start,'2026-11-30');
 assert.equal(week.activeDays,4);
 assert.equal(week.streak,4);
-assert.equal(week.volume,1976);
-assert.equal(week.previousVolume,180);
+assert.equal(week.volume,4387);
+assert.equal(week.previousVolume,560);
 assert.equal(week.runDistance,11);
 assert.equal(week.bikeDistance,20);
 assert.equal(week.increases,1);
@@ -134,7 +134,7 @@ assert.equal(week.days[5].volume,0);
 assert.equal(historyOverview([],'2026-12-04').volumeChange,null);
 assert.equal(historyOverview([],'2026-12-04').streak,0);
 assert.equal(historyIsReference(hist[7]),true);
-assert.equal(historyVolume(hist[0]),376);
+assert.equal(historyVolume(hist[0]),1112);
 const timeline=historyTimeline(hist,{sport:'fitness',period:'week',asOf:'2026-12-04',legIds:['legpress']});
 assert.equal(timeline.length,3);
 assert.equal(timeline[0].workout,'upper');
@@ -145,7 +145,7 @@ assert.equal(historyTimeline(hist,{sport:'run',period:'week',asOf:'2026-12-04'})
 assert.equal(historyTimeline(hist,{sport:'run',period:'all',asOf:'2026-12-04'}).length,4);
 assert.equal(historyTimeline(hist,{sport:'fitness',period:'month',asOf:'2026-12-04',legIds:['legpress']}).length,2);
 assert.equal(JSON.stringify(historySeries(hist,'bd','weight','2026-12-04')),JSON.stringify([{date:'2026-11-26',value:18},{date:'2026-11-30',value:20},{date:'2026-12-03',value:22}]));
-assert.equal(historySeries(hist,'bd','volume','2026-12-04').at(-1).value,376);
+assert.equal(historySeries(hist,'bd','volume','2026-12-04').at(-1).value,1112);
 assert.equal(historySeries(hist,'run','pace','2026-12-04').at(-1).value,5);
 assert.equal(historySeries(hist,'run','distance','2026-12-04').at(-1).value,6);
 assert.equal(historySeries(hist,'bike','speed','2026-12-04').at(-1).value,30);
@@ -189,12 +189,12 @@ console.log('Interactive calendar week, day detail and set count tests passed.')
 
 const {historyVolumeComparison}=require('../fitness-utils.js');
 const compared=historyVolumeComparison(week);
-assert.equal(compared.current,1976);
-assert.equal(compared.previous,180);
-assert.equal(compared.percent,997.8);
+assert.equal(compared.current,4387);
+assert.equal(compared.previous,560);
+assert.equal(compared.percent,683.4);
 assert.equal(compared.direction,'up');
 assert.equal(compared.currentWidth,100);
-assert.equal(Math.round(compared.previousWidth*10)/10,9.1);
+assert.equal(Math.round(compared.previousWidth*10)/10,12.8);
 assert.equal(historyVolumeComparison({volume:0,previousVolume:100}).percent,-100);
 assert.equal(historyVolumeComparison({volume:50,previousVolume:100}).direction,'down');
 assert.equal(historyVolumeComparison({volume:50,previousVolume:100}).currentWidth,50);
@@ -206,3 +206,59 @@ assert.equal(historyVolumeComparison({volume:0,previousVolume:0}).currentWidth,0
 assert.equal(historyVolumeComparison({volume:0,previousVolume:0}).previousWidth,0);
 assert.equal(JSON.stringify(hist),immutable);
 console.log('Weekly workload comparison and zero-baseline display tests passed.');
+
+const {VOLUME_WEIGHTS,volumeWeight,calculateTrainingVolume,recalculateVolumeFields}=require('../fitness-utils.js');
+assert.equal(VOLUME_WEIGHTS.bicepsBar,7.5);
+assert.equal(volumeWeight('bd',0),20);
+assert.equal(volumeWeight('bd',15),50);
+assert.equal(volumeWeight('bd',2.5),25);
+assert.equal(volumeWeight('biceps',10),17.5);
+assert.equal(volumeWeight('biceps',0),7.5);
+assert.equal(volumeWeight('abs',0),85);
+assert.equal(volumeWeight('abs',10),85);
+assert.equal(volumeWeight('cablecurl',10),10);
+assert.equal(volumeWeight('triceps-machine',27),27);
+assert.equal(calculateTrainingVolume('bd',[{kg:15,reps:10},{kg:0,reps:12},{kg:20,reps:0}]),740);
+assert.equal(calculateTrainingVolume('biceps',[{kg:10,reps:10},{kg:0,reps:2}]),190);
+assert.equal(calculateTrainingVolume('abs',[{kg:0,reps:14},{kg:0,reps:16},{kg:0,reps:0}]),2550);
+assert.equal(calculateTrainingVolume('row',[{kg:39,reps:14}]),546);
+assert.equal(calculateTrainingVolume('bd',[]),0);
+assert.equal(calculateTrainingVolume('abs',[{kg:0,reps:0},null]),0);
+assert.equal(historySeries(hist,'abs','volume','2026-12-04').at(-1).value,1275);
+assert.equal(historySeries(hist,'bd','weight','2026-12-04').at(-1).value,22);
+const rawVolumeState={
+ logs:[
+  {id:'bench1',type:'fitness',date:'2026-12-01',exerciseId:'bd',title:'Bankdrücken',sets:[{kg:15,reps:10}],volume:150,markersAtLog:2,confirmedIncrease:{from:10,to:15,source:'manual'}},
+  {id:'bench2',type:'fitness',date:'2026-11-28',exerciseId:'bd',title:'Bankdrücken',sets:[{kg:0,reps:12}],volume:0},
+  {id:'curl1',type:'fitness',date:'2026-12-01',exerciseId:'biceps',title:'Bizeps',sets:[{kg:10,reps:10}],volume:100},
+  {id:'abs1',type:'fitness',date:'2026-12-01',exerciseId:'abs',title:'Bauch',sets:[{kg:0,reps:20}],volume:0},
+  {id:'row1',type:'fitness',date:'2026-12-01',exerciseId:'row',title:'Rudern',sets:[{kg:39,reps:10}],volume:390}
+ ],
+ progression:{bd:{markers:2,referenceWeight:15,confirmedIncreases:1,baseVolume:200,bestVolume:200},biceps:{referenceWeight:10,markers:1,baseVolume:100,bestVolume:100},abs:{markers:0,baseVolume:0,bestVolume:0},row:{markers:1,baseVolume:390,bestVolume:390}},
+ draft:{bd:[{kg:15,reps:10}]},
+ setChecks:{date:'2026-12-01',items:{bd:[true]}}
+};
+const rawPlan=[{id:'bd',sets:[{kg:10,reps:10}]},{id:'biceps',sets:[{kg:5,reps:10}]},{id:'abs',sets:[{kg:0,reps:14}]}];
+const rawFields=state=>JSON.stringify({logs:state.logs.map(({volume,...rest})=>rest),draft:state.draft,setChecks:state.setChecks,progression:Object.fromEntries(Object.entries(state.progression).map(([id,{baseVolume,bestVolume,...rest}])=>[id,rest]))});
+const beforeRaw=rawFields(rawVolumeState);
+assert.equal(recalculateVolumeFields(rawVolumeState,rawPlan),true);
+assert.equal(JSON.stringify(rawVolumeState.logs.map(l=>l.volume)),JSON.stringify([500,240,175,1700,390]));
+assert.equal(rawVolumeState.progression.bd.baseVolume,400);
+assert.equal(rawVolumeState.progression.bd.bestVolume,500);
+assert.equal(rawVolumeState.progression.biceps.baseVolume,125);
+assert.equal(rawVolumeState.progression.biceps.bestVolume,175);
+assert.equal(rawVolumeState.progression.abs.baseVolume,1190);
+assert.equal(rawVolumeState.progression.abs.bestVolume,1700);
+assert.equal(rawVolumeState.progression.row.bestVolume,390);
+assert.equal(rawFields(rawVolumeState),beforeRaw);
+assert.equal(recalculateVolumeFields(rawVolumeState,rawPlan),false);
+const correctedBackup=normalizeBackup(rawVolumeState,['bd','biceps','abs','row']);
+assert.equal(JSON.stringify(correctedBackup.logs.map(l=>l.volume)),JSON.stringify([500,240,175,1700,390]));
+assert.equal(correctedBackup.logs[0].sets[0].kg,15);
+assert.equal(recalculateVolumeFields(correctedBackup,rawPlan),false);
+rawVolumeState.logs[0].sets[0].reps=5;
+assert.equal(recalculateVolumeFields(rawVolumeState,rawPlan,'bd'),true);
+assert.equal(rawVolumeState.logs[0].volume,250);
+assert.equal(rawVolumeState.progression.bd.bestVolume,400);
+assert.equal(rawVolumeState.progression.abs.bestVolume,1700);
+console.log('Exercise-specific volume, raw input preservation, historical migration and backup tests passed.');
