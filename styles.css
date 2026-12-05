@@ -639,3 +639,7 @@ body[data-mode="history"]:not(.timer-running):not(.timer-finished){--dock-height
 .heat-card .history-day-detail{margin:12px 0 0;padding:9px}
 @media(max-width:365px){.record-grid{gap:5px}.record-card{padding:9px 7px}.record-type{font-size:10px}.record-value{font-size:17px}.heat-card{padding:10px}.heat-layout{--heat-cell:27px;--heat-gap:3px}.coach-panel{padding:10px}.coach-target{font-size:16px}}
 @media(prefers-reduced-motion:reduce){.milestone-track i{transition:none}}
+
+/* Preserve a usable viewport above the fixed mobile bar when focusing controls. */
+html{scroll-padding-bottom:calc(var(--bottom-nav-height,82px) + 22px + env(safe-area-inset-bottom,0px))}
+#historyView button,#historyView select,#historyView summary{scroll-margin-block:12px}

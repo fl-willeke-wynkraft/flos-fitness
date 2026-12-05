@@ -35,6 +35,10 @@ async function testWidth(width){
   const id=session.sessionId,base='/session/'+id;
   const exec=(script,args=[])=>api('POST',base+'/execute/sync',{script,args});
   const click=async selector=>{
+    // A native driver may scroll an element to the bottom edge behind the
+    // fixed navigation. Center it in the actual usable viewport first.
+    await exec("const e=document.querySelector(arguments[0]);if(e&&!e.closest('.bottom-nav'))e.scrollIntoView({block:'center',inline:'center',behavior:'instant'})",[selector]);
+    await waitFor(()=>exec("const e=document.querySelector(arguments[0]);if(!e)return false;const r=e.getBoundingClientRect();const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return !!hit&&(hit===e||e.contains(hit))",[selector]),'Target obscured: '+selector);
     const el=await api('POST',base+'/element',{using:'css selector',value:selector});
     await api('POST',base+'/element/'+el['element-6066-11e4-a52e-4f735466cecf']+'/click',{});
   };
@@ -73,14 +77,17 @@ async function testWidth(width){
       await click('#historyWeekNext');
     }
     assert.equal(await exec("return localStorage.getItem('flos-fitness:v4')"),rawBefore,'Browsing history must not change raw storage');
-    assert.equal(await exec("return document.documentElement.scrollWidth<=window.innerWidth+1"),true,'Horizontal document overflow in history at '+width);
+    assert.equal(await exec("return document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),true,'Horizontal document overflow in history at '+width);
+    assert.ok(await exec("return document.documentElement.clientWidth"),'Invalid viewport');
+    assert.equal(await exec("window.scrollTo(0,document.documentElement.scrollHeight);return true"),true);
+    await waitFor(()=>exec("const el=document.querySelector('.daily-boost'),nav=document.querySelector('.bottom-nav');return !el||el.getBoundingClientRect().bottom<=nav.getBoundingClientRect().top+1"),'Bottom content obscured by navigation');
     await click('.mode-card[data-mode=run]');
     const centered=await exec("const f=document.querySelector('#runDate').parentElement.getBoundingClientRect(),v=document.querySelector('#runDateDisplay').getBoundingClientRect();return Math.abs(f.y+f.height/2-v.y-v.height/2)<1&&Math.abs(f.x+f.width/2-v.x-v.width/2)<1");
     assert.equal(centered,true,'Run date centering at '+width);
     await click('.mode-card[data-mode=bike]');
     assert.equal(await exec("const f=document.querySelector('#bikeDate').parentElement.getBoundingClientRect(),v=document.querySelector('#bikeDateDisplay').getBoundingClientRect();return Math.abs(f.y+f.height/2-v.y-v.height/2)<1&&Math.abs(f.x+f.width/2-v.x-v.width/2)<1"),true);
     await click('.mode-card[data-mode=fitness]');
-    assert.equal(await exec("return document.documentElement.scrollWidth<=window.innerWidth+1"),true,'Horizontal fitness overflow at '+width);
+    assert.equal(await exec("return document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),true,'Horizontal fitness overflow at '+width);
     // Verify a real exercise save does not alter the raw entered kg convention.
     await exec("const c=document.querySelector('.exercise-card[data-id=bd]');if(c.classList.contains('is-collapsed'))c.querySelector('.exercise-toggle').click()");
     await click('.exercise-card[data-id=bd] .done-button');
