@@ -47,7 +47,7 @@ async function testWidth(width){
     await page();
     await waitFor(()=>exec("return !!window.FlosFitnessHistory&&!!document.querySelector('.exercise-card')"),'App did not initialize');
     // Real fixture state, unrelated to user data. Authenticate through normal form.
-    await exec("const today=new Date();const day=n=>{const d=new Date(today);d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};const logs=[-12,-8,-4].map((n,i)=>({id:'b'+i,type:'fitness',date:day(n),exerciseId:'bd',title:'Bankdrücken',sets:[{kg:15,reps:12},{kg:15,reps:12},{kg:15,reps:12}],volume:0}));logs.push({id:'p0',type:'fitness',date:day(-6),exerciseId:'legpress',title:'Beinpresse',sets:[{kg:100,reps:10}],volume:0},{id:'p1',type:'fitness',date:day(-2),exerciseId:'legpress',title:'Beinpresse',sets:[{kg:107,reps:10}],volume:0},{id:'r',type:'run',date:day(-1),title:'Zone 2',distance:5,minutes:30,pulse:150},{id:'r-old',type:'run',date:day(-8),title:'Zone 2',distance:5,minutes:30.5,pulse:155},{id:'ride',type:'bike',date:day(-3),title:'Gym-Bike',distance:20,minutes:40});localStorage.setItem('flos-fitness:v4',JSON.stringify({logs,progression:{bd:{markers:2,referenceWeight:15}},draft:{bd:[{kg:15,reps:12},{kg:15,reps:12},{kg:15,reps:12}]},tricepsMachineMigration20261203:true}));localStorage.setItem('flos-fitness-motivation-seen-v13',day(0));");
+    await exec("const today=new Date();const day=n=>{const d=new Date(today);d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};const logs=[-12,-8,-4].map((n,i)=>({id:'b'+i,type:'fitness',date:day(n),exerciseId:'bd',title:'Bankdrücken',sets:[{kg:15,reps:12},{kg:15,reps:12},{kg:15,reps:12}],volume:0}));logs.push({id:'p0',type:'fitness',date:day(-6),exerciseId:'legpress',title:'Beinpresse',sets:[{kg:100,reps:10}],volume:0},{id:'p1',type:'fitness',date:day(-2),exerciseId:'legpress',title:'Beinpresse',sets:[{kg:107,reps:10}],volume:0},{id:'r',type:'run',date:day(-1),title:'Zone 2',distance:5,minutes:30,pulse:150},{id:'r-old',type:'run',date:day(-8),title:'Zone 2',distance:5,minutes:30.5,pulse:155},{id:'ride',type:'bike',date:day(-3),title:'Gym-Bike',distance:20,minutes:40});localStorage.setItem('flos-fitness:v4',JSON.stringify({logs,progression:{bd:{markers:2,referenceWeight:15}},draft:{bd:[{kg:15,reps:12},{kg:15,reps:12},{kg:15,reps:12}]},tricepsMachineMigration20261203:true,workoutBackfill20261210:true}));localStorage.setItem('flos-fitness-motivation-seen-v13',day(0));");
     await page();
     await waitFor(()=>exec("return !!document.querySelector('.coach-panel')"),'Coach missing');
     await exec("document.querySelector('#loginPassword').value='fixture-only-long-passphrase';document.querySelector('#loginConfirm').value='fixture-only-long-passphrase';document.querySelector('#loginForm').requestSubmit()");
@@ -126,10 +126,30 @@ async function testWidth(width){
     await exec("document.querySelector('#increaseWeightInput').value='16,25'");
     await click('#increaseConfirm');
     await waitFor(()=>exec("return JSON.parse(localStorage.getItem('flos-fitness:v4')).progression.bd.referenceWeight===16.25"),'Manual decimal weight not saved');
+    // Separate actual storage recovery fixture. No user training data is used.
+    await exec("const l=(id,date,exerciseId,kg,reps)=>({id,type:'fitness',date,exerciseId,title:exerciseId,sets:[{kg,reps}],volume:0});const logs=[l('existing','2026-12-10','side',36,10),l('prior-side','2026-12-03','shoulder',23,12),l('prior-bd','2026-12-03','bd',15.25,10),l('prior-abs','2026-12-03','abs',0,14),l('prior-machine','2026-12-03','triceps-machine',27,12),l('prior-legs','2026-12-03','legpress',107,12)];localStorage.setItem('flos-fitness:v4',JSON.stringify({logs,progression:{},draft:{bd:[{kg:16.25,reps:8}]},tricepsMachineMigration20261203:true}));");
+    // Make the date-specific recovery deterministic independent of runner date.
+    await api('POST',base+'/goog/cdp/execute',{cmd:'Page.addScriptToEvaluateOnNewDocument',params:{source:"{const OriginalDate=Date;const fixed=new OriginalDate('2026-12-11T12:00:00Z').getTime();class TestDate extends OriginalDate{constructor(...a){super(...(a.length?a:[fixed]));}static now(){return fixed;}}window.Date=TestDate;}"}});
+    await page();
+    await waitFor(()=>exec("return JSON.parse(localStorage.getItem('flos-fitness:v4')).workoutBackfill20261210===true"),'Recovery was not persisted');
+    const recovered=await exec("return JSON.parse(localStorage.getItem('flos-fitness:v4'))");
+    const target=recovered.logs.filter(l=>l.date==='2026-12-10');
+    assert.deepEqual(target.map(l=>l.exerciseId).sort(),['bd','side','triceps-machine']);
+    assert.equal(target.find(l=>l.exerciseId==='bd').sets[0].kg,15.25);
+    assert.equal(target.find(l=>l.exerciseId==='bd').volume,505);
+    assert.equal(target.find(l=>l.exerciseId==='side').sets[0].kg,36);
+    assert.equal(recovered.draft.bd[0].kg,16.25);
+    assert.ok(target.find(l=>l.exerciseId==='triceps-machine').note.includes('03.12.2026'));
+    await page();
+    await waitFor(()=>exec("return !!document.querySelector('.exercise-card')&&!document.body.classList.contains('auth-locked')"),'Reload after recovery failed');
+    assert.equal(await exec("return JSON.parse(localStorage.getItem('flos-fitness:v4')).logs.filter(l=>l.date==='2026-12-10').length"),3,'Recovery duplicated logs');
+    await click('.mode-card[data-mode=history]');
+    assert.ok(await exec("return document.querySelector('#logList').textContent.includes('Satzwerte nachgetragen')"));
+    assert.ok(await exec("return document.querySelector('#logList').textContent.includes('Nachgetragen: Satzwerte aus der gespeicherten Einheit vom 03.12.2026')"));
     const logs=await api('POST',base+'/log',{type:'browser'});
     const errors=logs.filter(l=>l.level==='SEVERE'&&!/favicon.ico|Failed to load resource.*404/.test(l.message));
     assert.deepEqual(errors,[],'Browser console errors');
-    console.log('PASS mobile Chromium '+width+'px: login, coach, records, year heatmap, date geometry, history navigation, muscle balance, endurance, decimal validation, workout report and raw data retention');
+    console.log('PASS mobile Chromium '+width+'px: login, coach, records, year heatmap, date geometry, history navigation, muscle balance, endurance, decimal validation, workout report, one-time historical recovery and raw data retention');
   }finally{await api('DELETE',base).catch(()=>{});}
 }
 (async()=>{

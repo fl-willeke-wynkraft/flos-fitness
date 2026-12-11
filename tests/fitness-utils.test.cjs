@@ -403,3 +403,62 @@ assert.equal(Object.keys(normalizeBackup(backup,['bd']).workoutTiming).length,0)
 assert.throws(()=>normalizeBackup({...backup,workoutTiming:{'2026-12-05:upper':{start:1000000,end:999999}}},['bd']),/Trainingsdauer/);
 assert.throws(()=>normalizeBackup({...backup,workoutTiming:JSON.parse('{"__proto__":{"start":1000000}}')},['bd']),/Trainingszeit/);
 console.log('Decimal input, direct muscle balance, workout summary and comparable endurance regression tests passed.');
+
+const {backfillWorkout20261210}=require('../fitness-utils.js');
+const recoverPlan=['bd','butterfly','shoulder','side','lat','row','reverse','biceps','cablecurl','triceps','triceps-machine','abs','legpress'].map(id=>({id,name:id,sets:[{kg:999,reps:9}]}));
+const recoverLegs=['legpress'];
+const fixtureLog=(id,date,exerciseId,sets=[{kg:15,reps:10}])=>({id,type:'fitness',date,exerciseId,title:exerciseId,sets,volume:0,markersAtLog:3});
+const recoverFixture={
+ logs:[
+  fixtureLog('saved-bd','2026-12-10','bd',[{kg:17.5,reps:9}]),
+  fixtureLog('saved-side','2026-12-10','side',[{kg:36,reps:10}]),
+  fixtureLog('prev-bd','2026-12-03','bd'),
+  fixtureLog('prev-butterfly','2026-12-03','butterfly',[{kg:66,reps:11},{kg:59,reps:10}]),
+  fixtureLog('prev-shoulder','2026-12-03','shoulder'),
+  fixtureLog('prev-lat','2026-12-03','lat',[{kg:39,reps:15}]),
+  fixtureLog('prev-reverse','2026-12-03','reverse',[{kg:41,reps:11}]),
+  fixtureLog('prev-biceps','2026-12-03','biceps',[{kg:10,reps:10}]),
+  {...fixtureLog('prev-triceps-machine','2026-12-03','triceps-machine',[{kg:27,reps:12},{kg:27,reps:0}]),confirmedIncrease:{from:25,to:27,source:'manual'}},
+  fixtureLog('prev-abs','2026-12-03','abs',[{kg:0,reps:14}]),
+  fixtureLog('prev-legs','2026-12-03','legpress',[{kg:100,reps:10}]),
+  fixtureLog('earlier-rows','2026-12-01','row',[{kg:45,reps:13}]),
+  {id:'run-target',type:'run',date:'2026-12-10',title:'Zone 2',distance:5,minutes:30}
+ ],
+ draft:{bd:[{kg:17.5,reps:9}]},progression:{bd:{markers:2,referenceWeight:17.5,confirmedIncreases:1}},
+ setChecks:{date:'2026-12-10',items:{bd:[true]}},
+ workoutTiming:{'2026-12-10:upper':{start:1796918400000}}
+};
+const originalRecovery=JSON.stringify(recoverFixture),recovered=JSON.parse(originalRecovery);
+assert.equal(backfillWorkout20261210(JSON.parse(originalRecovery),recoverPlan,recoverLegs,'2026-12-09').changed,false);
+const recoveredResult=backfillWorkout20261210(recovered,recoverPlan,recoverLegs,'2026-12-11');
+assert.equal(recoveredResult.added,5);
+assert.equal(recoveredResult.preserved,2);
+assert.equal(recoveredResult.missing.length,0);
+assert.equal(recovered.workoutBackfill20261210,true);
+const addedRecovery=recovered.logs.filter(l=>l.id.startsWith('backfill-20261210-'));
+assert.equal(JSON.stringify(addedRecovery.map(l=>l.exerciseId).sort()),JSON.stringify(['biceps','butterfly','lat','reverse','triceps-machine']));
+assert.equal(addedRecovery.every(l=>l.date==='2026-12-10'&&l.note.includes('03.12.2026')&&!l.confirmedIncrease&&!Object.hasOwn(l,'markersAtLog')),true);
+assert.equal(addedRecovery.find(l=>l.exerciseId==='biceps').volume,175);
+assert.equal(addedRecovery.find(l=>l.exerciseId==='triceps-machine').volume,324);
+assert.equal(JSON.stringify(addedRecovery.find(l=>l.exerciseId==='triceps-machine').sets),JSON.stringify([{kg:27,reps:12},{kg:27,reps:0}]));
+const recoveryOriginalFields=JSON.parse(originalRecovery);
+assert.equal(JSON.stringify(recovered.logs.slice(addedRecovery.length)),JSON.stringify(recoveryOriginalFields.logs));
+for(const key of ['draft','progression','setChecks','workoutTiming'])assert.equal(JSON.stringify(recovered[key]),JSON.stringify(recoveryOriginalFields[key]));
+assert.equal(recovered.logs.filter(l=>l.date==='2026-12-10'&&l.type==='fitness').length,7);
+assert.equal(recovered.logs.some(l=>l.date==='2026-12-10'&&l.exerciseId==='abs'),false);
+assert.equal(recovered.logs.some(l=>l.date==='2026-12-10'&&l.exerciseId==='legpress'),false);
+assert.equal(backfillWorkout20261210(recovered,recoverPlan,recoverLegs,'2026-12-11').changed,false);
+assert.equal(recovered.logs.filter(l=>l.id.startsWith('backfill-20261210-')).length,5);
+const noSource={logs:[fixtureLog('elsewhere','2026-12-01','bd')]};
+assert.equal(backfillWorkout20261210(noSource,recoverPlan,recoverLegs,'2026-12-11').changed,false);
+assert.equal(noSource.logs.length,1);
+const incomplete={logs:[fixtureLog('only-bd','2026-12-03','bd'),fixtureLog('empty-lat','2026-12-03','lat',[{kg:39,reps:0}]),fixtureLog('both1','2026-12-03','shoulder'),fixtureLog('both2','2026-12-03','side')]};
+const partialResult=backfillWorkout20261210(incomplete,recoverPlan,recoverLegs,'2026-12-11');
+assert.equal(partialResult.added,1);
+assert.equal(partialResult.missing.length,6);
+assert.equal(incomplete.logs[0].volume,500);
+const backfillBackup=normalizeBackup({...recovered,tricepsMachineMigration20261203:true},recoverPlan.map(e=>e.id));
+assert.equal(backfillBackup.workoutBackfill20261210,true);
+assert.equal(backfillWorkout20261210(backfillBackup,recoverPlan,recoverLegs,'2026-12-11').changed,false);
+assert.equal(normalizeBackup(backup,['bd']).workoutBackfill20261210,false);
+console.log('Date-specific recovery: actual source logs, alternatives, no abdominal/leg additions, no progression copying, backup and idempotence tests passed.');

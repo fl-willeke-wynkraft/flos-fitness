@@ -481,7 +481,7 @@
 
   function refreshServiceWorker() {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('service-worker.js?v=33').catch(() => {});
+      navigator.serviceWorker.register('service-worker.js?v=34').catch(() => {});
     }
   }
 

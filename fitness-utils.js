@@ -166,7 +166,7 @@
         workoutTiming[key]=entry;
       }
     }
-    return {logs,progression,draft,setChecks,workoutTiming,tricepsMachineMigration20261203:input.tricepsMachineMigration20261203===true};
+    return {logs,progression,draft,setChecks,workoutTiming,tricepsMachineMigration20261203:input.tricepsMachineMigration20261203===true,workoutBackfill20261210:input.workoutBackfill20261210===true};
   }
 
   // Primary/alternative pairs are shared by rendering and progress selection.
@@ -668,7 +668,45 @@
     return {latest,previous,points,pulsePoints:pulseMatches.slice(0,8).reverse().map(p=>({date:p.date,value:p.pulse})),pulsePrevious,
       performanceDelta:previous?latest.value-previous.value:null,pulseDelta:pulsePrevious?latest.pulse-pulsePrevious.pulse:null};
   }
-  const utils = Object.freeze({ parseTrainingInput, MUSCLE_GROUPS, muscleBalance, workoutDuration, workoutSummary, enduranceComparison, exerciseRecommendation, runDistanceBand, trainingRecords, trainingYear, normalizeExerciseLabels, countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup, choiceGroups, groupWorkoutExercises, formatDateField, migrateTricepsMachine20261203, historyDateShift, historyWeekStart, historyIsReference, historyRecords, historySets, VOLUME_WEIGHTS, volumeWeight, calculateTrainingVolume, recalculateVolumeFields, historyVolume, historyDistance, historyPace, historySpeed, historyOverview, historyVolumeComparison, historyWeekSelection, historyTimeline, historySeries });
+
+  // One requested, date-specific recovery. Copy only real prior-week logs into
+  // missing workout groups; never copy a planned/default set or an increase.
+  function backfillWorkout20261210(state,plan,legIds,asOf) {
+    const sourceDate='2026-12-03',targetDate='2026-12-10';
+    const result={changed:false,added:0,missing:[],preserved:0};
+    if(!state||!Array.isArray(state.logs)||!Array.isArray(plan)||state.workoutBackfill20261210===true||typeof asOf!=='string'||asOf<targetDate)return result;
+    const validLog=l=>l?.type==='fitness'&&!historyIsReference(l)&&Array.isArray(l.sets)&&l.sets.length>0&&l.sets.length<=100&&l.sets.every(s=>s&&s.kg!=null&&s.reps!=null&&Number.isFinite(Number(s.kg))&&Number(s.kg)>=0&&Number.isInteger(Number(s.reps))&&Number(s.reps)>=0)&&historySets(l).length>0;
+    const legs=new Set(legIds);
+    const groups=groupWorkoutExercises(plan,legIds).filter(g=>!legs.has(g[0].id)&&!g.some(e=>e.id==='abs'));
+    const upperIds=new Set(groups.flatMap(g=>g.map(e=>e.id)));
+    const source=state.logs.filter(l=>l?.date===sourceDate&&upperIds.has(l.exerciseId)&&validLog(l));
+    // No suitable source means nothing is invented, and an older valid backup
+    // can still be imported later.
+    if(!source.length)return result;
+    const target=state.logs.filter(l=>l?.type==='fitness'&&l.date===targetDate);
+    const usedIds=new Set(state.logs.map(l=>l?.id)),additions=[];
+    for(const group of groups){
+      const ids=new Set(group.map(e=>e.id));
+      // The saved alternative and saved sets always take precedence.
+      if(target.some(l=>ids.has(l.exerciseId))){result.preserved++;continue;}
+      const matches=source.filter(l=>ids.has(l.exerciseId));
+      if(matches.length!==1){result.missing.push(group.map(e=>e.name||e.id).join(' / '));continue;}
+      const prior=matches[0],exercise=group.find(e=>e.id===prior.exerciseId);
+      const sets=prior.sets.map(s=>({kg:Number(s.kg),reps:Number(s.reps)}));
+      let id='backfill-20261210-'+exercise.id;
+      for(let suffix=2;usedIds.has(id);suffix++)id='backfill-20261210-'+exercise.id+'-'+suffix;
+      usedIds.add(id);
+      additions.push({id,type:'fitness',date:targetDate,exerciseId:exercise.id,title:exercise.name||prior.title||exercise.id,sets,
+        volume:calculateTrainingVolume(exercise.id,sets),
+        note:'Nachgetragen: Satzwerte aus der gespeicherten Einheit vom 03.12.2026 übernommen.'});
+    }
+    state.logs.unshift(...additions);
+    state.workoutBackfill20261210=true;
+    result.changed=true;result.added=additions.length;
+    return result;
+  }
+
+  const utils = Object.freeze({ backfillWorkout20261210, parseTrainingInput, MUSCLE_GROUPS, muscleBalance, workoutDuration, workoutSummary, enduranceComparison, exerciseRecommendation, runDistanceBand, trainingRecords, trainingYear, normalizeExerciseLabels, countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup, choiceGroups, groupWorkoutExercises, formatDateField, migrateTricepsMachine20261203, historyDateShift, historyWeekStart, historyIsReference, historyRecords, historySets, VOLUME_WEIGHTS, volumeWeight, calculateTrainingVolume, recalculateVolumeFields, historyVolume, historyDistance, historyPace, historySpeed, historyOverview, historyVolumeComparison, historyWeekSelection, historyTimeline, historySeries });
   root.FlosFitnessUtils = utils;
   if (typeof module !== 'undefined' && module.exports) module.exports = utils;
 })(typeof window !== 'undefined' ? window : globalThis);

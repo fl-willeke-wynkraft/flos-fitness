@@ -193,6 +193,7 @@
     const labels=[];
     if(increases)labels.push(increases+' '+(increases===1?'Steigerung':'Steigerungen'));
     if(group.logs.some(l=>alt.has(l.exerciseId)))labels.push('Alternative genutzt');
+    if(group.logs.some(l=>l.note?.startsWith('Nachgetragen: Satzwerte aus der gespeicherten Einheit vom 03.12.2026')))labels.push('Satzwerte nachgetragen');
     tags(summary,labels);
     const detail=add(card,'div','session-details');
     group.logs.forEach(log=>{
