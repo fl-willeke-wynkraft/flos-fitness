@@ -141,6 +141,9 @@ async function testWidth(width){
     assert.ok(await exec("return document.querySelector('.exercise-card[data-id=bd] .progress-count').textContent.includes('1 Gewichtsrekord')"));
     // A fixed-date history fixture verifies past weeks and stale manual metadata.
     await exec("const l=(id,date,exerciseId,kg,reps=10,extra={})=>({id,type:'fitness',date,exerciseId,title:exerciseId,sets:[{kg,reps}],volume:0,...extra});const logs=[l('baseline','2026-12-03','bd',15),l('real','2026-12-08','bd',17.5),l('same','2026-12-10','bd',17.5,10,{confirmedIncrease:{from:17.5,to:20,source:'manual'}}),l('row1','2026-12-03','row',40),l('row2','2026-12-09','row',45),l('row-future','2026-12-20','row',60)];localStorage.setItem('flos-fitness:v4',JSON.stringify({logs,progression:{bd:{markers:2,referenceWeight:20,increases:99,confirmedIncreases:99}},draft:{bd:[{kg:17.5,reps:10}]},tricepsMachineMigration20261203:true,workoutBackfill20261210:true}));");
+    // The test changes the calendar date: mark the daily motivation as already
+    // seen on that fixture date, just as on the initial real-date fixture.
+    await exec("localStorage.setItem('flos-fitness-motivation-seen-v13','2026-12-11')");
     await api('POST',base+'/goog/cdp/execute',{cmd:'Page.addScriptToEvaluateOnNewDocument',params:{source:"{const OriginalDate=Date;const fixed=new OriginalDate('2026-12-11T12:00:00Z').getTime();class TestDate extends OriginalDate{constructor(...a){super(...(a.length?a:[fixed]));}static now(){return fixed;}}window.Date=TestDate;}"}});
     await page();
     await waitFor(()=>exec("return !!document.querySelector('.exercise-card')&&!document.body.classList.contains('auth-locked')"),'Historical record fixture did not initialize');
