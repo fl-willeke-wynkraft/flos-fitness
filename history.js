@@ -166,8 +166,12 @@
       const reference=Number(p.referenceWeight)||0;
       if(reference>0)add(meta,'span','',preciseKg(reference)+' Referenz');
       add(meta,'span','',Math.min(3,Math.max(0,Number(p.markers)||0))+'/3 Hoch');
-      add(meta,'span','',(Number(p.confirmedIncreases)||0)+' bestätigte Steigerungen');
-      if(p.lastIncrease?.date&&Number(p.lastIncrease.to)>0)add(meta,'span','', 'Zuletzt erhöht: '+fullDate(p.lastIncrease.date)+' auf '+preciseKg(Number(p.lastIncrease.to)));
+      if(chartId!=='abs'){
+        const increases=U.actualWeightIncreases(logs,today,chartId);
+        add(meta,'span','',increases.length+' '+(increases.length===1?'Gewichtsrekord':'Gewichtsrekorde'));
+        const last=increases[0];
+        if(last)add(meta,'span','','Letzter Gewichtsrekord: '+fullDate(last.date)+' auf '+preciseKg(last.value));
+      }
     }else add(meta,'span','','Je Trainingstag: '+(chartMetric==='distance'?'Gesamtdistanz':chartId==='run'?'schnellste erfasste Pace':'höchstes erfasstes Ø-Tempo'));
     chart(document.getElementById('historyTrendChart'),points,chartMetric);
     const list=document.getElementById('historyTrendData');list.replaceChildren();
@@ -188,14 +192,15 @@
     stat(metrics,new Set(group.logs.map(l=>l.exerciseId)).size,'Übungen');
     stat(metrics,allSets.length,'Sätze');
     stat(metrics,format(vol,'kg',true),'Volumen');
-    const increases=group.logs.filter(l=>l.confirmedIncrease).length;
+    const increases=group.weightIncreases||[];
     const alt=new Set(U.choiceGroups.map(g=>g.alternative));
     const labels=[];
-    if(increases)labels.push(increases+' '+(increases===1?'Steigerung':'Steigerungen'));
+    if(increases.length)labels.push(increases.length+' '+(increases.length===1?'Gewichtsrekord':'Gewichtsrekorde'));
     if(group.logs.some(l=>alt.has(l.exerciseId)))labels.push('Alternative genutzt');
     if(group.logs.some(l=>l.note?.startsWith('Nachgetragen: Satzwerte aus der gespeicherten Einheit vom 03.12.2026')))labels.push('Satzwerte nachgetragen');
     tags(summary,labels);
     const detail=add(card,'div','session-details');
+    const shownIncreases=new Set();
     group.logs.forEach(log=>{
       const entry=add(detail,'article','session-exercise');
       const heading=add(entry,'div','session-exercise-head');
@@ -203,7 +208,11 @@
       add(heading,'span','',format(U.historyVolume(log),'kg',true));
       const sets=U.historySets(log);
       const line=add(entry,'p','session-set-values',sets.length?sets.map(s=>(Number(s.kg)>0?preciseKg(Number(s.kg))+' × ':'')+format(Number(s.reps),'Wdh.',true)).join(' · '):'Keine vollständigen Satzwerte');
-      if(log.confirmedIncrease)add(entry,'p','session-increase','↑ '+preciseKg(Number(log.confirmedIncrease.from)||0)+' → '+preciseKg(Number(log.confirmedIncrease.to)||0));
+      const increase=increases.find(r=>r.exerciseId===log.exerciseId&&sets.some(s=>Number(s.kg)===r.value&&Number.isInteger(Number(s.reps))));
+      if(increase&&!shownIncreases.has(log.exerciseId)){
+        add(entry,'p','session-increase','↑ '+preciseKg(increase.previousValue)+' → '+preciseKg(increase.value)+' · Gewichtsrekord');
+        shownIncreases.add(log.exerciseId);
+      }
       if(log.note)add(entry,'p','session-note',log.note);
     });
     return card;

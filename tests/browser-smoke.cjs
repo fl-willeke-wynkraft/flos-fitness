@@ -111,6 +111,17 @@ async function testWidth(width){
     await waitFor(()=>exec("return JSON.parse(localStorage.getItem('flos-fitness:v4')).logs.some(l=>l.exerciseId==='bd'&&l.sets[0].kg===15.25&&l.volume===1806)"),'Decimal exercise save / volume incorrect');
     await waitFor(()=>exec("return !!document.querySelector('#increaseDialog')"),'Increase dialog missing');
     await click('#increaseCancel');
+    // "Nur loggen" must count the actual record immediately without confirming.
+    assert.ok(await exec("return document.querySelector('.exercise-card[data-id=bd] .progress-count').textContent.includes('1 Gewichtsrekord')"));
+    assert.equal(await exec("return JSON.parse(localStorage.getItem('flos-fitness:v4')).progression.bd.increases"),1);
+    assert.equal(await exec("return JSON.parse(localStorage.getItem('flos-fitness:v4')).logs.find(l=>l.exerciseId==='bd'&&l.sets[0].kg===15.25).confirmedIncrease===undefined"),true);
+    await click('.mode-card[data-mode=history]');
+    await waitFor(()=>exec("return document.querySelector('#historyView').classList.contains('active-view')"),'History did not open after logged increase');
+    assert.equal(await exec("const s=JSON.parse(localStorage.getItem('flos-fitness:v4'));const d=new Date();const day=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');return Number(document.querySelector('#historyWeekIncreases').textContent)===FlosFitnessUtils.historyOverview(s.logs,day).increases"),true);
+    assert.ok(await exec("return Number(document.querySelector('#historyWeekIncreases').textContent)>=1"));
+    await exec("const e=document.querySelector('#historyExercise');e.value='bd';e.dispatchEvent(new Event('change',{bubbles:true}));");
+    assert.ok(await exec("return document.querySelector('#historyTrendMeta').textContent.includes('1 Gewichtsrekord')"));
+    await click('.mode-card[data-mode=fitness]');
     await click('#finishWorkout');
     await waitFor(()=>exec("return document.querySelector('#workoutReport').open"),'Completion report did not open');
     assert.equal(await exec("return document.querySelector('#reportSets').textContent"),'3');
@@ -126,10 +137,26 @@ async function testWidth(width){
     await exec("document.querySelector('#increaseWeightInput').value='16,25'");
     await click('#increaseConfirm');
     await waitFor(()=>exec("return JSON.parse(localStorage.getItem('flos-fitness:v4')).progression.bd.referenceWeight===16.25"),'Manual decimal weight not saved');
+    // Confirming a new reference without a heavier logged set cannot add a record.
+    assert.ok(await exec("return document.querySelector('.exercise-card[data-id=bd] .progress-count').textContent.includes('1 Gewichtsrekord')"));
+    // A fixed-date history fixture verifies past weeks and stale manual metadata.
+    await exec("const l=(id,date,exerciseId,kg,reps=10,extra={})=>({id,type:'fitness',date,exerciseId,title:exerciseId,sets:[{kg,reps}],volume:0,...extra});const logs=[l('baseline','2026-12-03','bd',15),l('real','2026-12-08','bd',17.5),l('same','2026-12-10','bd',17.5,10,{confirmedIncrease:{from:17.5,to:20,source:'manual'}}),l('row1','2026-12-03','row',40),l('row2','2026-12-09','row',45),l('row-future','2026-12-20','row',60)];localStorage.setItem('flos-fitness:v4',JSON.stringify({logs,progression:{bd:{markers:2,referenceWeight:20,increases:99,confirmedIncreases:99}},draft:{bd:[{kg:17.5,reps:10}]},tricepsMachineMigration20261203:true,workoutBackfill20261210:true}));");
+    await api('POST',base+'/goog/cdp/execute',{cmd:'Page.addScriptToEvaluateOnNewDocument',params:{source:"{const OriginalDate=Date;const fixed=new OriginalDate('2026-12-11T12:00:00Z').getTime();class TestDate extends OriginalDate{constructor(...a){super(...(a.length?a:[fixed]));}static now(){return fixed;}}window.Date=TestDate;}"}});
+    await page();
+    await waitFor(()=>exec("return !!document.querySelector('.exercise-card')&&!document.body.classList.contains('auth-locked')"),'Historical record fixture did not initialize');
+    assert.equal(await exec("return JSON.parse(localStorage.getItem('flos-fitness:v4')).progression.bd.increases"),1);
+    assert.equal(await exec("return JSON.parse(localStorage.getItem('flos-fitness:v4')).progression.bd.confirmedIncreases"),99);
+    await click('.mode-card[data-mode=history]');
+    assert.equal(await exec("return document.querySelector('#historyWeekIncreases').textContent"),'2');
+    assert.ok(await exec("return document.querySelector('#logList').textContent.includes('15 kg → 17,5 kg · Gewichtsrekord')"));
+    assert.ok(await exec("return !document.querySelector('#logList').textContent.includes('17,5 kg → 20 kg')"));
+    await click('#historyWeekPrevious');
+    assert.equal(await exec("return document.querySelector('#historyWeekIncreases').textContent"),'0');
+    await click('#historyWeekNext');
+    assert.equal(await exec("return document.querySelector('#historyWeekIncreases').textContent"),'2');
     // Separate actual storage recovery fixture. No user training data is used.
     await exec("const l=(id,date,exerciseId,kg,reps)=>({id,type:'fitness',date,exerciseId,title:exerciseId,sets:[{kg,reps}],volume:0});const logs=[l('existing','2026-12-10','side',36,10),l('prior-side','2026-12-03','shoulder',23,12),l('prior-bd','2026-12-03','bd',15.25,10),l('prior-abs','2026-12-03','abs',0,14),l('prior-machine','2026-12-03','triceps-machine',27,12),l('prior-legs','2026-12-03','legpress',107,12)];localStorage.setItem('flos-fitness:v4',JSON.stringify({logs,progression:{},draft:{bd:[{kg:16.25,reps:8}]},tricepsMachineMigration20261203:true}));");
-    // Make the date-specific recovery deterministic independent of runner date.
-    await api('POST',base+'/goog/cdp/execute',{cmd:'Page.addScriptToEvaluateOnNewDocument',params:{source:"{const OriginalDate=Date;const fixed=new OriginalDate('2026-12-11T12:00:00Z').getTime();class TestDate extends OriginalDate{constructor(...a){super(...(a.length?a:[fixed]));}static now(){return fixed;}}window.Date=TestDate;}"}});
+    // Date is already fixed by the preceding historical fixture.
     await page();
     await waitFor(()=>exec("return JSON.parse(localStorage.getItem('flos-fitness:v4')).workoutBackfill20261210===true"),'Recovery was not persisted');
     const recovered=await exec("return JSON.parse(localStorage.getItem('flos-fitness:v4'))");
@@ -149,7 +176,7 @@ async function testWidth(width){
     const logs=await api('POST',base+'/log',{type:'browser'});
     const errors=logs.filter(l=>l.level==='SEVERE'&&!/favicon.ico|Failed to load resource.*404/.test(l.message));
     assert.deepEqual(errors,[],'Browser console errors');
-    console.log('PASS mobile Chromium '+width+'px: login, coach, records, year heatmap, date geometry, history navigation, muscle balance, endurance, decimal validation, workout report, one-time historical recovery and raw data retention');
+    console.log('PASS mobile Chromium '+width+'px: login, coach, records, year heatmap, date geometry, history navigation, muscle balance, endurance, decimal validation, workout report, actual logged weight records, one-time historical recovery and raw data retention');
   }finally{await api('DELETE',base).catch(()=>{});}
 }
 (async()=>{

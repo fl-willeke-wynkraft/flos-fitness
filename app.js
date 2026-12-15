@@ -82,7 +82,7 @@
     document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncDateFields();});
     syncDateFields();
   }
-  function loadState() { try { const raw = localStorage.getItem(STORE_KEY); if (raw) { const stored = JSON.parse(raw); if (stored && Array.isArray(stored.logs) && stored.progression && typeof stored.progression === 'object' && stored.draft && typeof stored.draft === 'object') { const correction=correctTricepsClassification(stored); const recovery=FlosFitnessUtils.backfillWorkout20261210(stored,plan,[...LEG_EXERCISE_IDS],today()); for (const exercise of plan) { if (!Array.isArray(stored.draft[exercise.id]) || (LEG_EXERCISE_IDS.has(exercise.id) && stored.draft[exercise.id].every(set => Number(set?.kg) === 0) && !stored.logs.some(log => log.type === "fitness" && log.exerciseId === exercise.id))) stored.draft[exercise.id] = exercise.sets.map(set => ({ ...set })); if (!stored.progression[exercise.id]) stored.progression[exercise.id] = { markers: countExclamationMarks(exercise.note), confirmedIncreases: 0, referenceWeight: getPlanReferenceWeight(exercise), baseVolume: getPlannedVolume(exercise), bestVolume: getPlannedVolume(exercise) }; stored.progression[exercise.id].increases = FlosFitnessUtils.countActualIncreases(stored.logs, exercise.id); if (!Number.isFinite(Number(stored.progression[exercise.id].confirmedIncreases))) stored.progression[exercise.id].confirmedIncreases = Number(stored.progression[exercise.id].increases) || 0; if (!Number.isFinite(Number(stored.progression[exercise.id].referenceWeight)) || Number(stored.progression[exercise.id].referenceWeight) <= 0) { const historicWeight = getLatestWorkingWeight(stored.logs, exercise.id); const plannedWeight = getPlanReferenceWeight(exercise); if (historicWeight > 0) stored.progression[exercise.id].referenceWeight = historicWeight; else if (plannedWeight > 0) stored.progression[exercise.id].referenceWeight = plannedWeight; } } const volumeUpdated=FlosFitnessUtils.recalculateVolumeFields(stored,plan); const labelsUpdated=FlosFitnessUtils.normalizeExerciseLabels(stored); if(correction.changed||volumeUpdated||labelsUpdated||recovery.changed){try{localStorage.setItem(STORE_KEY,JSON.stringify(stored));}catch(error){console.warn("Abgeleitete Trainingsdaten konnten noch nicht dauerhaft gespeichert werden",error);}} return stored; } } } catch (error) { console.warn("State konnte nicht geladen werden", error); } return { logs: seedLogs, tricepsMachineMigration20261203:true, progression: Object.fromEntries(plan.map((exercise) => [exercise.id, { markers: countExclamationMarks(exercise.note), increases: 0, confirmedIncreases: 0, referenceWeight: getPlanReferenceWeight(exercise), baseVolume: getPlannedVolume(exercise), bestVolume: getPlannedVolume(exercise) }])), draft: Object.fromEntries(plan.map((exercise) => [exercise.id, exercise.sets.map((set) => ({ ...set }))])) }; }
+  function loadState() { try { const raw = localStorage.getItem(STORE_KEY); if (raw) { const stored = JSON.parse(raw); if (stored && Array.isArray(stored.logs) && stored.progression && typeof stored.progression === 'object' && stored.draft && typeof stored.draft === 'object') { const correction=correctTricepsClassification(stored); const recovery=FlosFitnessUtils.backfillWorkout20261210(stored,plan,[...LEG_EXERCISE_IDS],today()); let increasesUpdated=false; for (const exercise of plan) { if (!Array.isArray(stored.draft[exercise.id]) || (LEG_EXERCISE_IDS.has(exercise.id) && stored.draft[exercise.id].every(set => Number(set?.kg) === 0) && !stored.logs.some(log => log.type === "fitness" && log.exerciseId === exercise.id))) stored.draft[exercise.id] = exercise.sets.map(set => ({ ...set })); if (!stored.progression[exercise.id]) stored.progression[exercise.id] = { markers: countExclamationMarks(exercise.note), confirmedIncreases: 0, referenceWeight: getPlanReferenceWeight(exercise), baseVolume: getPlannedVolume(exercise), bestVolume: getPlannedVolume(exercise) }; const actualCount=FlosFitnessUtils.countActualIncreases(stored.logs,exercise.id,today()); if(stored.progression[exercise.id].increases!==actualCount){stored.progression[exercise.id].increases=actualCount;increasesUpdated=true;} if (!Number.isFinite(Number(stored.progression[exercise.id].confirmedIncreases))) stored.progression[exercise.id].confirmedIncreases = Number(stored.progression[exercise.id].increases) || 0; if (!Number.isFinite(Number(stored.progression[exercise.id].referenceWeight)) || Number(stored.progression[exercise.id].referenceWeight) <= 0) { const historicWeight = getLatestWorkingWeight(stored.logs, exercise.id); const plannedWeight = getPlanReferenceWeight(exercise); if (historicWeight > 0) stored.progression[exercise.id].referenceWeight = historicWeight; else if (plannedWeight > 0) stored.progression[exercise.id].referenceWeight = plannedWeight; } } const volumeUpdated=FlosFitnessUtils.recalculateVolumeFields(stored,plan); const labelsUpdated=FlosFitnessUtils.normalizeExerciseLabels(stored); if(correction.changed||volumeUpdated||labelsUpdated||recovery.changed||increasesUpdated){try{localStorage.setItem(STORE_KEY,JSON.stringify(stored));}catch(error){console.warn("Abgeleitete Trainingsdaten konnten noch nicht dauerhaft gespeichert werden",error);}} return stored; } } } catch (error) { console.warn("State konnte nicht geladen werden", error); } return { logs: seedLogs, tricepsMachineMigration20261203:true, progression: Object.fromEntries(plan.map((exercise) => [exercise.id, { markers: countExclamationMarks(exercise.note), increases: 0, confirmedIncreases: 0, referenceWeight: getPlanReferenceWeight(exercise), baseVolume: getPlannedVolume(exercise), bestVolume: getPlannedVolume(exercise) }])), draft: Object.fromEntries(plan.map((exercise) => [exercise.id, exercise.sets.map((set) => ({ ...set }))])) }; }
   function saveState() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (error) { console.error('Speichern fehlgeschlagen', error); showMessage('Speichern fehlgeschlagen. Bitte Speicherplatz prüfen und Backup exportieren.'); } }
   function bindEvents() { els.modeCards.forEach((card) => card.addEventListener("click", () => switchMode(card.dataset.mode))); els.finishWorkout.addEventListener("click", finishWorkout); els.runForm.addEventListener("submit", saveRun); els.bikeForm.addEventListener("submit", saveBike); els.exportJson.addEventListener("click", exportJson); els.importJson.addEventListener("change", importJson); els.resetData.addEventListener("click", resetData);
     let deferredInstallPrompt = null; window.addEventListener("beforeinstallprompt", (event) => { event.preventDefault(); deferredInstallPrompt = event; els.installButton.hidden = false; }); els.installButton.addEventListener("click", async () => { if (!deferredInstallPrompt) return; deferredInstallPrompt.prompt(); await deferredInstallPrompt.userChoice; deferredInstallPrompt = null; els.installButton.hidden = true; }); }
@@ -135,12 +135,21 @@
     panel.append(label,title,detail,count);
     card.querySelector('.progression-box').before(panel);
   }
+  function progressionCountText(id,progression){
+    const markers=(Number(progression.markers)||0)+"/3";
+    if(id==='abs')return markers;
+    const count=FlosFitnessUtils.countActualIncreases(state.logs,id,today());
+    return markers+" · "+count+" "+(count===1?"Gewichtsrekord":"Gewichtsrekorde");
+  }
   function refreshCoach(id){
     const card=document.querySelector('.exercise-card[data-id="'+id+'"]');
     const exercise=plan.find(item=>item.id===id);
     if(!card||!exercise)return;
     card.querySelector('.coach-panel')?.remove();
-    renderCoach(card,exercise,getProgression(id));
+    const progression=getProgression(id);
+    renderCoach(card,exercise,progression);
+    const count=card.querySelector('.progress-count');
+    if(count)count.textContent=progressionCountText(id,progression);
   }
 
   function renderExercises() {
@@ -169,7 +178,8 @@
       const heading = document.createElement("strong");
       heading.textContent = ready ? "Bereit zum Erhöhen" : "Progression";
       const markers = document.createElement("span");
-      markers.textContent = (Number(progression.markers) || 0) + "/3 · " + (Number(progression.confirmedIncreases) || 0) + " Steigerungen";
+      markers.className="progress-count";
+      markers.textContent = progressionCountText(exercise.id,progression);
       const weight = document.createElement("span");
       weight.textContent = refWeight > 0 ? "Arbeitsgewicht: " + formatKg(refWeight) + " kg" : "";
       const action = document.createElement("button");
@@ -283,7 +293,7 @@
       state.logs.unshift({ id: cryptoId(), type: "fitness", date: today(), exerciseId: id, title: exercise.name, sets, volume, markersAtLog: progression.markers });
     }
 
-    progression.increases = FlosFitnessUtils.countActualIncreases(state.logs, id);
+    progression.increases = FlosFitnessUtils.countActualIncreases(state.logs,id,today());
     FlosFitnessUtils.recalculateVolumeFields(state,plan,id);
     saveState();
 
@@ -509,7 +519,7 @@
         if(!imported.draft[exercise.id])imported.draft[exercise.id]=exercise.sets.map(set=>({...set}));
         const p=imported.progression[exercise.id]||(imported.progression[exercise.id]={markers:0,baseVolume:getPlannedVolume(exercise),bestVolume:getPlannedVolume(exercise)});
         p.markers=Number(p.markers)||0;
-        p.increases=FlosFitnessUtils.countActualIncreases(imported.logs,exercise.id);
+        p.increases=FlosFitnessUtils.countActualIncreases(imported.logs,exercise.id,today());
         if(p.confirmedIncreases===undefined)p.confirmedIncreases=p.increases;
         if(!p.referenceWeight)p.referenceWeight=getLatestWorkingWeight(imported.logs,exercise.id)||getPlanReferenceWeight(exercise);
       }
@@ -526,5 +536,5 @@
     finally{event.target.value='';}
   }
   function resetData() { if (!confirm("Alle lokalen Daten zurücksetzen?")) return; localStorage.removeItem(STORE_KEY); location.reload(); }
-  function registerServiceWorker() { if ("serviceWorker" in navigator) { navigator.serviceWorker.register("service-worker.js?v=34").catch((error) => console.warn("Service Worker konnte nicht registriert werden.", error)); } }
+  function registerServiceWorker() { if ("serviceWorker" in navigator) { navigator.serviceWorker.register("service-worker.js?v=35").catch((error) => console.warn("Service Worker konnte nicht registriert werden.", error)); } }
 })();

@@ -128,7 +128,7 @@ assert.equal(week.volume,4387);
 assert.equal(week.previousVolume,560);
 assert.equal(week.runDistance,11);
 assert.equal(week.bikeDistance,20);
-assert.equal(week.increases,1);
+assert.equal(week.increases,2); // Two logged bench records; the first row log is only a baseline.
 assert.equal(week.days[4].types.length,0);
 assert.equal(week.days[5].volume,0);
 assert.equal(historyOverview([],'2026-12-04').volumeChange,null);
@@ -462,3 +462,60 @@ assert.equal(backfillBackup.workoutBackfill20261210,true);
 assert.equal(backfillWorkout20261210(backfillBackup,recoverPlan,recoverLegs,'2026-12-11').changed,false);
 assert.equal(normalizeBackup(backup,['bd']).workoutBackfill20261210,false);
 console.log('Date-specific recovery: actual source logs, alternatives, no abdominal/leg additions, no progression copying, backup and idempotence tests passed.');
+
+const {actualWeightIncreases}=require('../fitness-utils.js');
+const increaseLog=(date,id,kg,reps=10,extra={})=>({id:'i-'+date+'-'+id+'-'+kg,type:'fitness',date,exerciseId:id,title:id,sets:[{kg,reps}],...extra});
+const increaseFixture=[
+  increaseLog('2026-12-01','bd',0),
+  increaseLog('2026-12-03','bd',10),
+  increaseLog('2026-12-05','bd',15.25),
+  increaseLog('2026-12-05','bd',16.25),
+  increaseLog('2026-12-05','bd',100,0),
+  increaseLog('2026-12-07','bd',16.25,10,{confirmedIncrease:{from:15,to:16.25,source:'manual'}}),
+  increaseLog('2026-12-08','bd',12),
+  increaseLog('2026-12-09','bd',16.25),
+  increaseLog('2026-12-10','bd',17.5),
+  increaseLog('2026-12-11','bd',17.5,10,{note:'Nachgetragen: Satzwerte aus der gespeicherten Einheit vom 03.12.2026 übernommen.'}),
+  increaseLog('2026-12-12','bd',18,10,{note:'Aus deinem bisherigen Plan übernommen.'}),
+  increaseLog('2026-12-14','bd',19),
+  increaseLog('2026-12-01','biceps',0),
+  increaseLog('2026-12-09','biceps',5.25),
+  increaseLog('2026-12-01','row',40),
+  increaseLog('2026-12-08','row',40,10,{confirmedIncrease:{from:40,to:50,source:'manual'}}),
+  increaseLog('2026-12-09','row',0),
+  increaseLog('2026-12-10','row',45),
+  increaseLog('2026-12-02','side',20),
+  increaseLog('2026-12-10','shoulder',30),
+  increaseLog('2026-12-02','abs',0),
+  increaseLog('2026-12-10','abs',5),
+  increaseLog('2026-02-30','bd',999),
+  increaseLog('2026-12-13','bd',99,1.5)
+];
+const frozenIncreaseFixture=JSON.stringify(increaseFixture);
+const increasesAll=actualWeightIncreases(increaseFixture,'2026-12-13');
+assert.equal(increasesAll.length,5);
+assert.equal(countActualIncreases(increaseFixture,'bd','2026-12-13'),3);
+assert.equal(countActualIncreases(increaseFixture,'row','2026-12-13'),1);
+assert.equal(countActualIncreases(increaseFixture,'biceps','2026-12-13'),1);
+assert.equal(countActualIncreases(increaseFixture,'abs','2026-12-13'),0);
+assert.equal(countActualIncreases(increaseFixture,'shoulder','2026-12-13'),0);
+assert.equal(countActualIncreases(increaseFixture,'bd','2026-12-14'),4);
+assert.equal(increasesAll.find(r=>r.exerciseId==='bd'&&r.date==='2026-12-05').value,16.25);
+assert.equal(increasesAll.find(r=>r.exerciseId==='bd'&&r.date==='2026-12-03').previousValue,0);
+assert.equal(increasesAll.find(r=>r.exerciseId==='bd'&&r.date==='2026-12-10').previousValue,16.25);
+assert.equal(increasesAll.some(r=>r.date==='2026-12-07'||r.date==='2026-12-08'||r.date==='2026-12-11'||r.date==='2026-12-12'),false);
+assert.equal(historyOverview(increaseFixture,'2026-12-06').increases,2);
+assert.equal(historyOverview(increaseFixture,'2026-12-13').increases,3);
+assert.equal(historyOverview(increaseFixture,'2026-12-09').increases,1);
+assert.equal(historyOverview(increaseFixture,'2026-12-14').increases,1);
+assert.equal(historySeries(increaseFixture,'bd','weight','2026-12-03')[0].value,0);
+assert.equal(JSON.stringify(trainingRecords(increaseFixture,'2026-12-13').events.filter(r=>r.metric==='weight')),JSON.stringify(increasesAll));
+const increaseFeed=historyTimeline(increaseFixture,{sport:'fitness',period:'day',day:'2026-12-10',asOf:'2026-12-13',legIds:[]});
+assert.equal(increaseFeed[0].weightIncreases.length,2);
+assert.equal(increaseFeed[0].weightIncreases.find(r=>r.exerciseId==='row').value,45);
+assert.equal(historyTimeline(increaseFixture,{sport:'fitness',period:'day',day:'2026-12-08',asOf:'2026-12-13'})[0].weightIncreases.length,0);
+assert.equal(workoutSummary(increaseFixture,recoverPlan,[],'upper','2026-12-10').records.filter(r=>r.metric==='weight').length,2);
+const editedFixture=increaseFixture.filter(r=>r.id!=='i-2026-12-10-bd-17.5'&&r.id!=='i-2026-12-11-bd-17.5');
+assert.equal(countActualIncreases(editedFixture,'bd','2026-12-13'),2);
+assert.equal(JSON.stringify(increaseFixture),frozenIncreaseFixture);
+console.log('Actual logged weight records: independent of dialog confirmation, chronological, deduplicated, shared by weekly totals, records and workout summaries.');
