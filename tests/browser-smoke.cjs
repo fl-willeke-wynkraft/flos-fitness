@@ -188,7 +188,8 @@ async function testWidth(width){
     assert.equal(await exec("return JSON.parse(localStorage.getItem('flos-fitness:v4')).logs.length"),2);
     await click('#legRecoveryOpen');
     await click('#legRecoverySave');
-    await waitFor(async()=>{try{await api('POST',base+'/alert/accept',{});return true;}catch{return false;}},'Missing recovery success alert');
+    await waitFor(()=>exec("return JSON.parse(localStorage.getItem('flos-fitness:v4')).logs.filter(l=>l.date==='2026-12-10').length===6"),'Leg draft was not saved');
+    assert.ok(await exec("return document.querySelector('.ux-toast')?.textContent.includes('5 Übungen')"));
     const legs=await exec("return JSON.parse(localStorage.getItem('flos-fitness:v4'))");
     assert.equal(legs.logs.filter(l=>l.date==='2026-12-10').length,6);
     assert.deepEqual(legs.logs.find(l=>l.id==='already').sets,[{kg:52,reps:12}]);
