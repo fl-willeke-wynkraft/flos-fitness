@@ -176,6 +176,27 @@ async function testWidth(width){
     await click('.mode-card[data-mode=history]');
     assert.ok(await exec("return document.querySelector('#logList').textContent.includes('Satzwerte nachgetragen')"));
     assert.ok(await exec("return document.querySelector('#logList').textContent.includes('Nachgetragen: Satzwerte aus der gespeicherten Einheit vom 03.12.2026')"));
+    // Recover the latest leg-day draft only after explicit confirmation.
+    await exec("const l=(id,date,exerciseId,kg,reps)=>({id,type:'fitness',date,exerciseId,title:exerciseId,sets:[{kg,reps}],volume:kg*reps});const logs=[l('prior-leg','2026-12-03','legpress',100,12),l('already','2026-12-10','legcurl',52,12)];const draft=Object.fromEntries(['legpress','legcurl','legextension','calves','abductors','adductors'].map(id=>[id,[{kg:107,reps:12},{kg:114,reps:0}]]));localStorage.setItem('flos-fitness:v4',JSON.stringify({logs,progression:{},draft,workoutTiming:{'2026-12-10:legs':{start:Date.parse('2026-12-10T12:00:00Z')}},tricepsMachineMigration20261203:true,workoutBackfill20261210:true}));");
+    await page();
+    await waitFor(()=>exec("return !!document.querySelector('.exercise-card')&&!document.body.classList.contains('auth-locked')"),'Leg draft fixture did not initialize');
+    await click('.mode-card[data-mode=history]');
+    await click('#legRecoveryOpen');
+    assert.equal(await exec("return document.querySelector('#legRecoveryDate').value"),'2026-12-10');
+    assert.equal(await exec("return document.querySelector('#legRecoverySave').textContent"),'5 Übungen nachtragen');
+    await click('#legRecoveryCancel');
+    assert.equal(await exec("return JSON.parse(localStorage.getItem('flos-fitness:v4')).logs.length"),2);
+    await click('#legRecoveryOpen');
+    await click('#legRecoverySave');
+    await waitFor(async()=>{try{await api('POST',base+'/alert/accept',{});return true;}catch{return false;}},'Missing recovery success alert');
+    const legs=await exec("return JSON.parse(localStorage.getItem('flos-fitness:v4'))");
+    assert.equal(legs.logs.filter(l=>l.date==='2026-12-10').length,6);
+    assert.deepEqual(legs.logs.find(l=>l.id==='already').sets,[{kg:52,reps:12}]);
+    assert.deepEqual(legs.logs.find(l=>l.date==='2026-12-10'&&l.exerciseId==='legpress').sets,[{kg:107,reps:12}]);
+    assert.equal(legs.progression.legpress.increases,1);
+    await click('#legRecoveryOpen');
+    assert.equal(await exec("return document.querySelector('#legRecoverySave').disabled"),true);
+    await click('#legRecoveryCancel');
     const logs=await api('POST',base+'/log',{type:'browser'});
     const errors=logs.filter(l=>l.level==='SEVERE'&&!/favicon.ico|Failed to load resource.*404/.test(l.message));
     assert.deepEqual(errors,[],'Browser console errors');

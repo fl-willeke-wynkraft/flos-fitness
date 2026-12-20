@@ -10,8 +10,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Flo Fitness">
   <title>Flos Fitness</title>
-  <link rel="manifest" href="manifest.webmanifest?v=35">
-  <link rel="stylesheet" href="styles.css?v=35">
+  <link rel="manifest" href="manifest.webmanifest?v=36">
+  <link rel="stylesheet" href="styles.css?v=36">
   <style>
     html.auth-locked,body.auth-locked{margin:0;overflow:hidden!important;overscroll-behavior:none!important;max-height:100%;background:#f3f0e8!important}
     body.auth-locked > :not(#loginOverlay):not(script):not(template){display:none!important}
@@ -89,6 +89,7 @@
         
         <div class="history-week-legend"><span><i class="fitness"></i>Kraftsätze</span><span><i class="run"></i>Laufen</span><span><i class="bike"></i>Rad</span></div>
         <p class="week-tap-hint">Tag antippen, um die Einheiten zu sehen.</p>
+        <button type="button" class="soft-button" id="legRecoveryOpen">Leg Day nachtragen</button>
         <p id="historyStreak" class="history-streak"></p>
       </div>
       <section id="historyDayDetail" class="history-day-detail" aria-label="Ausgewählter Trainingstag" hidden>
@@ -175,6 +176,16 @@
   </main>
 
 
+  <dialog id="legRecoveryDialog" class="workout-report" aria-labelledby="legRecoveryTitle">
+    <div class="report-hero"><h2 id="legRecoveryTitle">Leg Day nachtragen</h2><p>Prüfe Datum und gespeicherte Satzwerte.</p></div>
+    <form id="legRecoveryForm" class="report-content">
+      <label class="date-label">Trainingsdatum <input type="date" id="legRecoveryDate" required></label>
+      <p class="report-timing-note">Entwürfe sind nicht datiert. Bestätige nur Werte deines tatsächlich absolvierten letzten Leg Days. Bereits gespeicherte Übungen bleiben erhalten.</p>
+      <div id="legRecoveryPreview" class="report-comparison" aria-live="polite"></div>
+      <button id="legRecoverySave" type="submit" class="primary-button">Nachtragen</button>
+      <button id="legRecoveryCancel" type="button" class="soft-button">Abbrechen</button>
+    </form>
+  </dialog>
   <dialog id="workoutReport" class="workout-report" aria-labelledby="reportTitle">
     <div class="report-hero"><p class="eyebrow">WORKOUT / REPORT</p><p id="reportWorkout" class="report-workout"></p><h2 id="reportTitle">Dein Training.</h2><p id="reportCompletion"></p><div class="report-progress-track"><i id="reportProgress"></i></div></div>
     <div class="report-content">
@@ -194,11 +205,11 @@
       </div>
     </article></template>
 
-  <script src="auth.js?v=35" defer></script>
-  <script src="fitness-utils.js?v=35" defer></script>
-  <script src="history.js?v=35" defer></script>
-  <script src="app.js?v=35" defer></script>
-  <script src="fix.js?v=35" defer></script>
-  <script src="ux.js?v=35" defer></script>
+  <script src="auth.js?v=36" defer></script>
+  <script src="fitness-utils.js?v=36" defer></script>
+  <script src="history.js?v=36" defer></script>
+  <script src="app.js?v=36" defer></script>
+  <script src="fix.js?v=36" defer></script>
+  <script src="ux.js?v=36" defer></script>
 </body>
 </html>

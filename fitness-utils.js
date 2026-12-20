@@ -724,7 +724,35 @@
     return result;
   }
 
-  const utils = Object.freeze({ actualWeightIncreases, backfillWorkout20261210, parseTrainingInput, MUSCLE_GROUPS, muscleBalance, workoutDuration, workoutSummary, enduranceComparison, exerciseRecommendation, runDistanceBand, trainingRecords, trainingYear, normalizeExerciseLabels, countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup, choiceGroups, groupWorkoutExercises, formatDateField, migrateTricepsMachine20261203, historyDateShift, historyWeekStart, historyIsReference, historyRecords, historySets, VOLUME_WEIGHTS, volumeWeight, calculateTrainingVolume, recalculateVolumeFields, historyVolume, historyDistance, historyPace, historySpeed, historyOverview, historyVolumeComparison, historyWeekSelection, historyTimeline, historySeries });
+  // Explicit recovery: draft values are not date-stamped. Preview them before
+  // writing, and never replace an existing exercise or copy a plan as a log.
+  function legRecoveryPreview(state,plan,legIds,date,asOf) {
+    const result={entries:[],preserved:[],missing:[],error:null};
+    if(formatDateField(date)==='Datum wählen'||typeof asOf!=='string'||date>asOf){result.error='Bitte ein gültiges Trainingsdatum bis heute wählen.';return result;}
+    const ids=new Set(legIds),logs=Array.isArray(state?.logs)?state.logs:[];
+    const existing=logs.filter(l=>l?.type==='fitness'&&ids.has(l.exerciseId));
+    if(existing.some(l=>!historyIsReference(l)&&l.date>date)){result.error='Es gibt bereits einen neueren Leg Day. Der aktuelle Entwurf kann nicht sicher einem älteren Training zugeordnet werden.';return result;}
+    for(const exercise of plan.filter(e=>ids.has(e.id))){
+      if(existing.some(l=>l.date===date&&l.exerciseId===exercise.id)){result.preserved.push(exercise.name);continue;}
+      const draft=state?.draft?.[exercise.id];
+      if(!Array.isArray(draft)||!draft.length||draft.length>100||draft.some(s=>!s||typeof s.kg!=='number'||typeof s.reps!=='number'||!Number.isFinite(s.kg)||s.kg<0||!Number.isInteger(s.reps)||s.reps<0||(s.reps>0&&s.kg===0))){result.missing.push(exercise.name);continue;}
+      const sets=draft.filter(s=>s.reps>0).map(s=>({kg:s.kg,reps:s.reps}));
+      if(!sets.length){result.missing.push(exercise.name);continue;}
+      result.entries.push({type:'fitness',date,exerciseId:exercise.id,title:exercise.name,sets,volume:calculateTrainingVolume(exercise.id,sets),note:'Nachgetragen: bestätigte Satzwerte aus dem lokalen Trainingsentwurf.'});
+    }
+    return result;
+  }
+
+  function latestLegRecoveryDate(state,legIds,asOf) {
+    const ids=new Set(legIds);
+    const dates=Object.keys(state?.workoutTiming||{}).filter(key=>key.endsWith(':legs')&&Number(state.workoutTiming[key]?.start)>0).map(key=>key.slice(0,10));
+    for(const log of state?.logs||[])if(log.type==='fitness'&&ids.has(log.exerciseId)&&!historyIsReference(log))dates.push(log.date);
+    const checks=state?.setChecks;
+    if(checks&&[...ids].some(id=>checks.items?.[id]?.some(Boolean)))dates.push(checks.date);
+    return dates.filter(date=>typeof date==='string'&&date<=asOf&&formatDateField(date)!=='Datum wählen').sort().at(-1)||'';
+  }
+
+  const utils = Object.freeze({ legRecoveryPreview, latestLegRecoveryDate, actualWeightIncreases, backfillWorkout20261210, parseTrainingInput, MUSCLE_GROUPS, muscleBalance, workoutDuration, workoutSummary, enduranceComparison, exerciseRecommendation, runDistanceBand, trainingRecords, trainingYear, normalizeExerciseLabels, countActualIncreases, parseRun, parseBike, formatPace, normalizeBackup, choiceGroups, groupWorkoutExercises, formatDateField, migrateTricepsMachine20261203, historyDateShift, historyWeekStart, historyIsReference, historyRecords, historySets, VOLUME_WEIGHTS, volumeWeight, calculateTrainingVolume, recalculateVolumeFields, historyVolume, historyDistance, historyPace, historySpeed, historyOverview, historyVolumeComparison, historyWeekSelection, historyTimeline, historySeries });
   root.FlosFitnessUtils = utils;
   if (typeof module !== 'undefined' && module.exports) module.exports = utils;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -61,6 +61,7 @@
     bindEvents();
     bindDateFields();
     bindWorkoutReport();
+    bindLegRecovery();
     render();
     registerServiceWorker();
   }
@@ -359,6 +360,61 @@
     $("#reportRecordSection").hidden=!summary.records.length;
     if(!dialog.open){dialog.showModal();document.body.classList.add("workout-report-open");}
   }
+  function bindLegRecovery(){
+    const dialog=$("#legRecoveryDialog"),date=$("#legRecoveryDate"),preview=$("#legRecoveryPreview"),submit=$("#legRecoverySave");
+    function currentPreview(){
+      return FlosFitnessUtils.legRecoveryPreview(state,plan,[...LEG_EXERCISE_IDS],date.value,today());
+    }
+    function refresh(){
+      const result=currentPreview();
+      preview.replaceChildren();
+      function line(value){const p=document.createElement("p");p.textContent=value;preview.append(p);}
+      if(result.error)line(result.error);
+      else {
+        for(const entry of result.entries)line(entry.title+": "+entry.sets.map(s=>formatKg(s.kg)+" kg × "+s.reps).join(" · "));
+        if(result.preserved.length)line("Bereits gespeichert: "+result.preserved.join(", ")+".");
+        if(result.missing.length)line("Keine gültigen Satzwerte: "+result.missing.join(", ")+".");
+        if(!result.entries.length&&!result.missing.length)line("Alle Übungen sind bereits gespeichert.");
+      }
+      submit.disabled=Boolean(result.error||!result.entries.length);
+      submit.textContent=result.entries.length?result.entries.length+" Übungen nachtragen":"Nachtragen";
+    }
+    $("#legRecoveryOpen").addEventListener("click",()=>{
+      if(!localStorage.getItem(STORE_KEY)){showMessage("Auf diesem Gerät ist noch kein Trainingsentwurf gespeichert.");return;}
+      date.max=today();
+      date.value=FlosFitnessUtils.latestLegRecoveryDate(state,[...LEG_EXERCISE_IDS],today());
+      refresh();dialog.showModal();
+    });
+    date.addEventListener("input",refresh);
+    date.addEventListener("change",refresh);
+    $("#legRecoveryCancel").addEventListener("click",()=>dialog.close());
+    document.addEventListener("fitness:authchange",event=>{if(event.detail?.locked&&dialog.open)dialog.close();});
+    $("#legRecoveryForm").addEventListener("submit",event=>{
+      event.preventDefault();
+      const result=currentPreview();
+      if(result.error||!result.entries.length){refresh();return;}
+      // Preserve current state if saving fails. Drafts and previous logs remain intact.
+      try {
+        const persisted=JSON.parse(localStorage.getItem(STORE_KEY)||"null");
+        if(!persisted||JSON.stringify(persisted.logs)!==JSON.stringify(state.logs)||JSON.stringify(persisted.draft)!==JSON.stringify(state.draft)){
+          showMessage("Trainingsdaten wurden geändert. Bitte App neu öffnen und erneut prüfen.");return;
+        }
+        const updated=JSON.parse(JSON.stringify(state));
+        updated.logs.unshift(...result.entries.map(entry=>({...entry,id:cryptoId()})));
+        for(const exercise of plan.filter(e=>LEG_EXERCISE_IDS.has(e.id))){
+          const p=updated.progression[exercise.id]||(updated.progression[exercise.id]={markers:0});
+          p.increases=FlosFitnessUtils.countActualIncreases(updated.logs,exercise.id,today());
+          const volumes=updated.logs.filter(l=>l.type==="fitness"&&l.exerciseId===exercise.id&&!FlosFitnessUtils.historyIsReference(l)).map(l=>FlosFitnessUtils.historyVolume(l));
+          if(!p.baseVolume&&volumes.length)p.baseVolume=volumes.at(-1);
+          p.bestVolume=Math.max(Number(p.bestVolume)||0,...volumes);
+        }
+        localStorage.setItem(STORE_KEY,JSON.stringify(updated));
+        Object.assign(state,updated);
+      }catch(error){showMessage("Nachtragen fehlgeschlagen. Die bisherigen Einträge bleiben unverändert.");return;}
+      dialog.close();render();document.dispatchEvent(new CustomEvent("fitness:exercise-saved"));
+      showMessage(result.entries.length+" Übungen für den "+formatDate(date.value)+" nachgetragen.");
+    });
+  }
   function bindWorkoutReport(){
     const dialog=$("#workoutReport");
     $("#reportClose").addEventListener("click",()=>dialog.close());
@@ -536,5 +592,5 @@
     finally{event.target.value='';}
   }
   function resetData() { if (!confirm("Alle lokalen Daten zurücksetzen?")) return; localStorage.removeItem(STORE_KEY); location.reload(); }
-  function registerServiceWorker() { if ("serviceWorker" in navigator) { navigator.serviceWorker.register("service-worker.js?v=35").catch((error) => console.warn("Service Worker konnte nicht registriert werden.", error)); } }
+  function registerServiceWorker() { if ("serviceWorker" in navigator) { navigator.serviceWorker.register("service-worker.js?v=36").catch((error) => console.warn("Service Worker konnte nicht registriert werden.", error)); } }
 })();

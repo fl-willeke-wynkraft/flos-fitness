@@ -519,3 +519,23 @@ const editedFixture=increaseFixture.filter(r=>r.id!=='i-2026-12-10-bd-17.5'&&r.i
 assert.equal(countActualIncreases(editedFixture,'bd','2026-12-13'),2);
 assert.equal(JSON.stringify(increaseFixture),frozenIncreaseFixture);
 console.log('Actual logged weight records: independent of dialog confirmation, chronological, deduplicated, shared by weekly totals, records and workout summaries.');
+
+const {legRecoveryPreview,latestLegRecoveryDate}=require('../fitness-utils.js');
+const legPlan=[{id:'legpress',name:'Beinpresse'},{id:'legcurl',name:'Beinbeuger'},{id:'calves',name:'Wadenpresse'},{id:'abs',name:'Bauch'}];
+const legIds=['legpress','legcurl','calves'];
+const legState={logs:[fixtureLog('existing','2026-12-19','legcurl',[{kg:52,reps:12}])],draft:{legpress:[{kg:107,reps:12},{kg:114,reps:10},{kg:114,reps:0}],legcurl:[{kg:59,reps:12}],calves:[{kg:0,reps:10}],abs:[{kg:0,reps:12}]},workoutTiming:{'2026-12-19:legs':{start:1},'2026-12-20:upper':{start:2}}};
+const legBefore=JSON.stringify(legState);
+assert.equal(latestLegRecoveryDate(legState,legIds,'2026-12-20'),'2026-12-19');
+const legResult=legRecoveryPreview(legState,legPlan,legIds,'2026-12-19','2026-12-20');
+assert.equal(legResult.entries.length,1);
+assert.deepEqual(legResult.entries[0].sets,[{kg:107,reps:12},{kg:114,reps:10}]);
+assert.equal(legResult.entries[0].volume,2424);
+assert.deepEqual(legResult.preserved,['Beinbeuger']);
+assert.deepEqual(legResult.missing,['Wadenpresse']);
+assert.equal(JSON.stringify(legState),legBefore);
+assert.ok(legRecoveryPreview(legState,legPlan,legIds,'2026-12-18','2026-12-20').error);
+assert.ok(legRecoveryPreview(legState,legPlan,legIds,'2026-12-21','2026-12-20').error);
+assert.ok(legRecoveryPreview(legState,legPlan,legIds,'2026-02-30','2026-12-20').error);
+assert.equal(legRecoveryPreview({...legState,logs:[...legState.logs,...legResult.entries]},legPlan,legIds,'2026-12-19','2026-12-20').entries.length,0);
+assert.equal(latestLegRecoveryDate({logs:[],draft:{}},legIds,'2026-12-20'),'');
+console.log('Leg-day draft recovery: preview, validation, existing log preservation, date protection and idempotence passed.');
