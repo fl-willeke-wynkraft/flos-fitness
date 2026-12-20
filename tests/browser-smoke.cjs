@@ -54,6 +54,21 @@ async function testWidth(width){
     await waitFor(()=>exec("return !document.body.classList.contains('auth-locked')"),'Passphrase setup failed');
     await waitFor(()=>exec("return document.querySelector('.exercise-card[data-id=bd] .coach-panel')?.dataset.kind==='increase'"),'Coach did not calculate suggestion');
     assert.match(await exec("return document.querySelector('.exercise-card[data-id=bd] .coach-target').textContent"),/16 kg/);
+    // Every timer entry point uses two minutes; the end timestamp survives reload.
+    assert.equal(await exec("return document.querySelector('#globalTimer').textContent"),'2:00');
+    assert.equal(await exec("return document.querySelector('.timer-button').textContent"),'2 min');
+    await click('#globalTimerButton');
+    const end=await exec("return Number(localStorage.getItem('flos-fitness-rest-timer-v13'))");
+    assert.ok(await exec("return arguments[0]-Date.now()>117000&&arguments[0]-Date.now()<=120000",[end]),'Global timer must start at 120 s');
+    await page();
+    await waitFor(()=>exec("return document.body.classList.contains('timer-running')"),'Timer did not survive reload');
+    assert.equal(await exec("return Number(localStorage.getItem('flos-fitness-rest-timer-v13'))"),end);
+    await exec("document.dispatchEvent(new CustomEvent('fitness:rest-start'))");
+    assert.ok(await exec("const ms=Number(localStorage.getItem('flos-fitness-rest-timer-v13'))-Date.now();return ms>117000&&ms<=120000"),'Set timer must start at 120 s');
+    await exec("document.querySelector('.timer-button').click()");
+    assert.ok(await exec("const ms=Number(localStorage.getItem('flos-fitness-rest-timer-v13'))-Date.now();return ms>117000&&ms<=120000"),'Exercise timer must start at 120 s');
+    await click('#cancelRest');
+    assert.equal(await exec("return document.querySelector('#globalTimer').textContent"),'2:00');
     const rawBefore=await exec("return localStorage.getItem('flos-fitness:v4')");
     await click('.mode-card[data-mode=history]');
     await waitFor(()=>exec("return document.querySelector('#historyView').classList.contains('active-view')&&document.querySelectorAll('#heatGrid button').length>=364"),'History did not initialize');

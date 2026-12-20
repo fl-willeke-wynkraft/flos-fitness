@@ -2,7 +2,7 @@
   const STORE_KEY = 'flos-fitness:v4';
   const TIMER_KEY = 'flos-fitness-rest-timer-v13';
   const DONE_KEY = 'flos-fitness-rest-timer-done-v13';
-  const TIMER_SECONDS = 90;
+  const TIMER_SECONDS = 120;
   const CHOICE_KEY = 'flos-fitness-eo-choice-v1';
   const WORKOUT_KEY = 'flos-fitness-workout-v1';
   const ALTERNATIVE_GROUPS = FlosFitnessUtils.choiceGroups;
@@ -231,7 +231,7 @@
     tickTimer();
     startTicking();
     scheduleTimerDock();
-    toast('90 Sekunden Pause gestartet.');
+    toast((seconds/60)+' Minuten Pause gestartet.');
   }
 
   function updateTimerText(seconds) {
